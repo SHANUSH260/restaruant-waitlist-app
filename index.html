@@ -1,0 +1,2080 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TableFlow — Waitlist Management</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400;600;700&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  :root { --neon:#00d4ff; --neon2:#0066ff; --neon-glow:rgba(0,212,255,0.4); --glass:rgba(255,255,255,0.04); --glass-border:rgba(255,255,255,0.08); --bg:#030712; --green:#00ff80; --gold:#ffd700; --red:#ff6b6b; }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:'Space Grotesk',sans-serif;background:var(--bg);color:#e2e8f0;min-height:100vh;overflow-x:hidden;}
+  body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(rgba(0,212,255,0.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,212,255,0.03) 1px,transparent 1px);background-size:40px 40px;pointer-events:none;z-index:0;}
+  body::after{content:'';position:fixed;inset:0;background:radial-gradient(ellipse 80% 50% at 50% -20%,rgba(0,102,255,0.15),transparent),radial-gradient(ellipse 50% 80% at 80% 80%,rgba(0,212,255,0.08),transparent);pointer-events:none;z-index:0;}
+  .glass{background:var(--glass);backdrop-filter:blur(20px) saturate(1.5);border:1px solid var(--glass-border);}
+  .glass-strong{background:rgba(255,255,255,0.06);backdrop-filter:blur(40px) saturate(2);border:1px solid rgba(255,255,255,0.12);}
+  .view{display:none;opacity:0;transition:opacity .4s ease;position:relative;z-index:1;}
+  .view.active{display:flex;opacity:1;}
+  /* Ensure login view centers its panel when active to avoid left-alignment */
+  #loginView.view.active{align-items:center;justify-content:center;}
+  @keyframes breathe{0%,100%{box-shadow:0 0 15px rgba(0,212,255,0.2),inset 0 0 15px rgba(0,212,255,0.05);}50%{box-shadow:0 0 35px rgba(0,212,255,0.5),inset 0 0 25px rgba(0,212,255,0.1);}}
+  @keyframes pulse-ring{0%{transform:scale(1);opacity:.8;}100%{transform:scale(1.4);opacity:0;}}
+  @keyframes float{0%,100%{transform:translateY(0);}50%{transform:translateY(-6px);}}
+  @keyframes scan{0%{transform:translateY(-100%);opacity:0;}20%{opacity:1;}80%{opacity:1;}100%{transform:translateY(400%);opacity:0;}}
+  @keyframes countdown-tick{0%,100%{transform:scale(1);}50%{transform:scale(1.05);}}
+  @keyframes slideIn{from{opacity:0;transform:translateX(-20px);}to{opacity:1;transform:translateX(0);}}
+  @keyframes fadeInUp{from{opacity:0;transform:translateY(20px);}to{opacity:1;transform:translateY(0);}}
+  @keyframes glow-pulse{0%,100%{text-shadow:0 0 10px var(--neon),0 0 20px var(--neon);}50%{text-shadow:0 0 20px var(--neon),0 0 40px var(--neon),0 0 60px var(--neon2);}}
+  @keyframes particleFloat{0%{transform:translateY(100vh);opacity:0;}10%{opacity:.6;}90%{opacity:.6;}100%{transform:translateY(-10px);opacity:0;}}
+  .table-available{animation:breathe 3s ease-in-out infinite;border-color:rgba(0,212,255,0.4)!important;}
+  .table-occupied{border-color:rgba(255,100,100,0.3)!important;box-shadow:0 0 15px rgba(255,100,100,0.1);}
+  .queue-item{animation:slideIn .4s ease forwards;}
+  .pulse-dot{position:relative;}
+  .pulse-dot::after{content:'';position:absolute;inset:-3px;border-radius:50%;border:2px solid var(--neon);animation:pulse-ring 1.5s ease-out infinite;}
+  .progress-bar{height:4px;background:rgba(255,255,255,0.1);border-radius:2px;overflow:hidden;}
+  .progress-fill{height:100%;background:linear-gradient(90deg,var(--neon2),var(--neon));border-radius:2px;transition:width 1s linear;box-shadow:0 0 8px var(--neon-glow);}
+  .glass-input{background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);color:#e2e8f0;outline:none;transition:all .3s;font-family:'Space Grotesk',sans-serif;}
+  .glass-input:focus{border-color:var(--neon);box-shadow:0 0 20px rgba(0,212,255,0.15),inset 0 0 10px rgba(0,212,255,0.05);background:rgba(0,212,255,0.04);}
+  .glass-input::placeholder{color:rgba(255,255,255,0.25);}
+  .status-badge{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:100px;font-size:12px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;}
+  .live-pass{background:linear-gradient(135deg,rgba(0,15,40,0.9),rgba(0,30,60,0.9));border:1px solid rgba(0,212,255,0.3);box-shadow:0 0 60px rgba(0,212,255,0.15),inset 0 0 60px rgba(0,102,255,0.05);}
+  .position-number{font-family:'JetBrains Mono',monospace;font-size:72px;font-weight:600;background:linear-gradient(135deg,var(--neon),var(--neon2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;animation:countdown-tick 2s ease-in-out infinite;line-height:1;}
+  .ready-pulse{animation:breathe 1.5s ease-in-out infinite;border-color:rgba(0,255,128,0.4)!important;box-shadow:0 0 40px rgba(0,255,128,0.3)!important;}
+  ::-webkit-scrollbar{width:4px;}::-webkit-scrollbar-track{background:transparent;}::-webkit-scrollbar-thumb{background:rgba(0,212,255,0.3);border-radius:2px;}
+  .btn-neon{background:linear-gradient(135deg,rgba(0,212,255,0.15),rgba(0,102,255,0.15));border:1px solid rgba(0,212,255,0.4);color:var(--neon);transition:all .3s ease;position:relative;overflow:hidden;}
+  .btn-neon:hover{box-shadow:0 0 25px var(--neon-glow);border-color:var(--neon);}
+  .btn-neon:active{transform:scale(.97);}
+  .btn-danger{background:linear-gradient(135deg,rgba(255,80,80,0.15),rgba(200,40,40,0.15));border:1px solid rgba(255,80,80,0.4);color:#ff6b6b;transition:all .3s ease;}
+  .btn-danger:hover{box-shadow:0 0 20px rgba(255,80,80,0.3);border-color:#ff6b6b;}
+  .btn-success{background:linear-gradient(135deg,rgba(0,255,128,0.15),rgba(0,200,80,0.15));border:1px solid rgba(0,255,128,0.4);color:#00ff80;transition:all .3s ease;}
+  .btn-success:hover{box-shadow:0 0 20px rgba(0,255,128,0.3);}
+  .nav-tab{padding:8px 20px;border-radius:8px;font-size:13px;font-weight:600;letter-spacing:.5px;cursor:pointer;transition:all .3s;border:1px solid transparent;}
+  .nav-tab.active{background:rgba(0,212,255,0.1);border-color:rgba(0,212,255,0.3);color:var(--neon);box-shadow:0 0 15px rgba(0,212,255,0.1);}
+  .nav-tab:not(.active){color:rgba(255,255,255,0.4);}
+  .nav-tab:not(.active):hover{color:rgba(255,255,255,0.7);background:rgba(255,255,255,0.04);}
+  .tooltip{position:relative;}
+  .tooltip::after{content:attr(data-tip);position:absolute;bottom:120%;left:50%;transform:translateX(-50%);background:rgba(0,212,255,0.9);color:#000;padding:4px 8px;border-radius:4px;font-size:11px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .2s;font-weight:600;}
+  .tooltip:hover::after{opacity:1;}
+  .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.7);backdrop-filter:blur(10px);z-index:100;display:none;align-items:center;justify-content:center;}
+  .modal-overlay.active{display:flex;}
+  .admin-banner{position:fixed;top:0;left:0;right:0;height:36px;display:flex;align-items:center;justify-content:center;background:linear-gradient(90deg,#003547,#005066);color:#e6fffb;font-weight:800;font-family:'JetBrains Mono',monospace;z-index:1200;box-shadow:0 4px 12px rgba(0,0,0,0.4);}
+  .particle{position:fixed;width:2px;height:2px;background:var(--neon);border-radius:50%;pointer-events:none;opacity:0;animation:particleFloat linear infinite;}
+  .fade-in-up{animation:fadeInUp .5s ease forwards;}
+  .cust-tab{padding:10px 18px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;transition:all .3s;border:1px solid transparent;}
+  .cust-tab.active{background:rgba(0,212,255,0.12);border-color:rgba(0,212,255,0.35);color:var(--neon);}
+  .cust-tab:not(.active){color:rgba(255,255,255,0.35);background:rgba(255,255,255,0.03);border-color:rgba(255,255,255,0.06);}
+  .cust-tab:not(.active):hover{color:rgba(255,255,255,0.6);}
+  .game-hud{background:rgba(0,0,0,0.6);backdrop-filter:blur(10px);border-radius:12px;padding:10px 16px;border:1px solid rgba(255,255,255,0.08);}
+  .lb-row{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:10px;transition:all .3s;}
+  .lb-row:hover{background:rgba(255,255,255,0.04);}
+  .orbitron{font-family:'Orbitron',monospace;}
+
+  /* ===== MENU STYLES ===== */
+  @keyframes floatCard{0%,100%{transform:translateY(0) rotateX(0deg);}50%{transform:translateY(-8px) rotateX(4deg);}}
+  @keyframes goldenShimmer{0%{background-position:-200% center;}100%{background-position:200% center;}}
+  @keyframes plateRise{from{opacity:0;transform:translateY(30px) scale(0.95);}to{opacity:1;transform:translateY(0) scale(1);}}
+  @keyframes steamRise{0%{opacity:0;transform:translateY(0) scaleX(1);}50%{opacity:.6;transform:translateY(-12px) scaleX(1.3);}100%{opacity:0;transform:translateY(-24px) scaleX(0.8);}}
+  @keyframes addPop{0%{transform:scale(1);}50%{transform:scale(1.3);}100%{transform:scale(1);}}
+  @keyframes badgePulse{0%,100%{box-shadow:0 0 0 0 rgba(255,140,0,0.5);}50%{box-shadow:0 0 0 8px rgba(255,140,0,0);}}
+  @keyframes orderFlash{0%{background:rgba(0,200,80,0.3);}100%{background:rgba(0,200,80,0.05);}}
+
+  .menu-card{background:linear-gradient(145deg,rgba(25,12,4,0.97),rgba(45,22,6,0.95));border:1px solid rgba(255,140,30,0.18);border-radius:20px;overflow:hidden;transition:all .4s cubic-bezier(.175,.885,.32,1.275);cursor:pointer;position:relative;perspective:600px;}
+  .menu-card:hover{transform:translateY(-10px) rotateX(4deg);border-color:rgba(255,160,40,0.55);box-shadow:0 24px 60px rgba(255,80,0,0.22),0 0 40px rgba(255,140,30,0.12);}
+  .menu-card .emoji-3d{font-size:58px;display:block;text-align:center;padding:22px 0 6px;animation:floatCard 4s ease-in-out infinite;filter:drop-shadow(0 8px 18px rgba(255,100,0,0.35));}
+  .menu-card:hover .emoji-3d{animation-duration:1.8s;filter:drop-shadow(0 14px 28px rgba(255,150,0,0.55));}
+  .steam{position:absolute;top:8px;left:50%;transform:translateX(-50%);display:flex;gap:5px;}
+  .steam span{width:3px;height:14px;background:rgba(255,255,255,0.22);border-radius:3px;animation:steamRise 2s ease-in-out infinite;}
+  .steam span:nth-child(2){animation-delay:.35s;height:19px;}
+  .steam span:nth-child(3){animation-delay:.7s;}
+  .gold-price{background:linear-gradient(90deg,#b8860b,#ffd700,#daa520,#ffd700,#b8860b);background-size:200% auto;-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;animation:goldenShimmer 3s linear infinite;font-family:'Orbitron',monospace;font-weight:700;}
+  .add-btn{background:linear-gradient(135deg,rgba(255,140,0,0.18),rgba(255,60,0,0.18));border:1px solid rgba(255,140,0,0.4);color:#ffaa00;transition:all .3s;border-radius:10px;font-weight:700;cursor:pointer;}
+  .add-btn:hover{background:linear-gradient(135deg,rgba(255,140,0,0.35),rgba(255,60,0,0.3));border-color:#ffaa00;box-shadow:0 0 20px rgba(255,140,0,0.3);}
+  .add-btn.added{animation:addPop .3s ease;background:linear-gradient(135deg,rgba(0,200,80,0.2),rgba(0,150,60,0.2));border-color:rgba(0,200,80,0.5);color:#00ff80;}
+  .menu-cat-btn{padding:9px 16px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;transition:all .3s;border:1px solid transparent;white-space:nowrap;}
+  .menu-cat-btn.active{background:rgba(255,140,0,0.15);border-color:rgba(255,140,0,0.4);color:#ffaa00;box-shadow:0 0 15px rgba(255,140,0,0.1);}
+  .menu-cat-btn:not(.active){color:rgba(255,255,255,0.4);background:rgba(255,255,255,0.03);border-color:rgba(255,255,255,0.06);}
+  .menu-cat-btn:not(.active):hover{color:rgba(255,255,255,0.7);}
+  .cart-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.07);margin-bottom:8px;transition:all .3s;}
+  .cart-item:hover{background:rgba(255,255,255,0.07);}
+  .order-badge{position:absolute;top:-6px;right:-6px;width:20px;height:20px;background:#ff6b00;border-radius:50%;font-size:11px;font-weight:700;color:white;display:flex;align-items:center;justify-content:center;animation:badgePulse 2s infinite;}
+  .veg-dot{width:8px;height:8px;border-radius:50%;display:inline-block;border:1.5px solid currentColor;}
+  .veg-dot.veg{background:#00cc44;border-color:#00cc44;}
+  .veg-dot.nonveg{background:#cc0000;border-color:#cc0000;}
+  .spice span{font-size:10px;opacity:0.25;}
+  .spice span.hot{opacity:1;}
+  .pending-order-row{background:linear-gradient(135deg,rgba(255,100,0,0.1),rgba(255,60,0,0.05));border:1px solid rgba(255,100,0,0.3);border-radius:12px;padding:12px 16px;margin-bottom:8px;}
+  .active-order-row{background:linear-gradient(135deg,rgba(0,200,80,0.1),rgba(0,150,60,0.05));border:1px solid rgba(0,200,80,0.3);border-radius:12px;padding:12px 16px;margin-bottom:8px;animation:orderFlash 1s ease;}
+</style>
+<!-- Supabase client (optional) -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+</head>
+<body>
+<div id="particles"></div>
+<!-- Admin banner (shows Admin ID) -->
+<div id="adminBanner" class="admin-banner" style="display:none;"><span id="adminBannerText">Admin ID: ----</span></div>
+<div id="app" style="position:relative;z-index:1;min-height:100vh;">
+
+<!-- LOGIN VIEW -->
+<div id="loginView" class="view active" style="padding-top:60px;min-height:100vh;align-items:center;justify-content:center;flex-direction:column;">
+  <div class="glass-strong" style="border-radius:24px;padding:20px 40px 28px;max-width:520px;width:95%;text-align:center;">
+    <div style="display:flex;gap:8px;justify-content:center;margin-bottom:12px;">
+      <button id="loginModeAdmin" onclick="showLoginMode('admin')" class="btn-neon" style="padding:8px 14px;border-radius:12px;font-size:13px;font-weight:700;">🔐 Admin Login</button>
+      <button id="loginModeCustomer" onclick="showLoginMode('customer')" class="btn-neon" style="padding:8px 14px;border-radius:12px;font-size:13px;font-weight:700;">🎫 Customer Access</button>
+    </div>
+    <div style="margin-top:6px;margin-bottom:10px;font-size:13px;color:rgba(255,255,255,0.45);">Quick links: <a href="?view=admin" style="color:var(--neon);font-weight:700;text-decoration:underline;">Admin</a> · <a href="?view=customer" style="color:var(--neon);font-weight:700;text-decoration:underline;">Customer</a></div>
+    <div style="font-size:12px;margin-bottom:8px;">
+      <button onclick="showSupabaseConfig()" style="background:none;border:1px dashed rgba(255,255,255,0.06);padding:6px 10px;border-radius:8px;color:var(--neon);cursor:pointer;font-weight:700;">Configure Supabase</button>
+    </div>
+    <div id="supabaseConfig" style="display:none;margin-bottom:12px;text-align:left;max-width:520px;margin-left:auto;margin-right:auto;">
+      <div style="font-size:13px;color:rgba(255,255,255,0.6);margin-bottom:6px;">Supabase (optional) — paste your Project URL and anon key to enable remote auth</div>
+      <input id="supaUrlInput" placeholder="https://xyz.supabase.co" class="glass-input" style="width:100%;padding:10px 12px;border-radius:8px;margin-bottom:8px;">
+      <input id="supaKeyInput" placeholder="anon key" class="glass-input" style="width:100%;padding:10px 12px;border-radius:8px;margin-bottom:8px;">
+      <div style="display:flex;gap:8px;">
+        <button onclick="saveSupabaseConfig()" class="btn-neon" style="flex:1;padding:8px;border-radius:8px;font-weight:700;">Save</button>
+        <button onclick="clearSupabaseConfig()" class="btn-danger" style="padding:8px;border-radius:8px;font-weight:700;">Clear</button>
+      </div>
+    </div>
+    
+    <div style="display:flex;gap:8px;justify-content:center;margin-bottom:8px;">
+      <button id="backToPrevBtn" onclick="returnToPreviousView()" style="display:none;background:none;border:none;color:rgba(255,255,255,0.6);font-weight:700;cursor:pointer;">← Back</button>
+      <button id="backToWaitlistBtn" onclick="goBackToWaitlist()" style="display:none;background:none;border:none;color:var(--neon);font-weight:700;cursor:pointer;">↺ Back to my waitlist</button>
+    </div>
+    <div id="loginTitle" style="font-size:22px;font-weight:700;margin-bottom:12px;color:var(--neon);">Admin Login</div>
+    <div style="font-size:13px;color:rgba(255,255,255,0.6);margin-bottom:28px;">Enter your credentials to continue to the admin dashboard.</div>
+    <div id="adminLoginPanel" style="margin-bottom:16px;text-align:left;">
+      <label style="display:block;font-size:11px;font-weight:600;color:rgba(255,255,255,0.4);margin-bottom:6px;">Username</label>
+      <input id="loginUser" class="glass-input" type="text" placeholder="admin" style="width:100%;padding:14px 16px;border-radius:12px;font-size:15px;" />
+    </div>
+    <div style="margin-bottom:24px;text-align:left;">
+      <label style="display:block;font-size:11px;font-weight:600;color:rgba(255,255,255,0.4);margin-bottom:6px;">Password</label>
+      <input id="loginPass" class="glass-input" type="password" placeholder="password" style="width:100%;padding:14px 16px;border-radius:12px;font-size:15px;" />
+    </div>
+    <button id="loginBtn" onclick="performLogin()" class="btn-neon" style="width:100%;padding:16px;border-radius:12px;font-size:15px;font-weight:700;cursor:pointer;letter-spacing:.5px;">🔐 Login</button>
+    <p id="loginError" style="color:#ff6b6b;font-size:13px;text-align:center;margin-top:16px;display:none;"></p>
+
+    <div style="margin-top:18px;border-top:1px solid rgba(255,255,255,0.04);padding-top:14px;"> 
+    <!-- Customer mini-form on login page -->
+    <div id="customerLoginPanel" style="display:none;margin-top:12px;text-align:left;">
+      <div style="font-weight:700;margin-bottom:8px;color:#fff;">Customer Quick Join</div>
+      <label style="display:block;font-size:11px;font-weight:600;color:rgba(255,255,255,0.4);margin-bottom:6px;">Name</label>
+      <input id="loginCustName" class="glass-input" type="text" placeholder="Your name" style="width:100%;padding:12px 14px;border-radius:10px;font-size:14px;margin-bottom:8px;" />
+      <label style="display:block;font-size:11px;font-weight:600;color:rgba(255,255,255,0.4);margin-bottom:6px;">Admin ID</label>
+      <input id="loginCustAdminId" class="glass-input" type="text" placeholder="Enter Admin ID (e.g. AD-7F3K9)" style="width:100%;padding:12px 14px;border-radius:10px;font-size:14px;margin-bottom:10px;" />
+      <div style="display:flex;gap:8px;">
+        <button onclick="submitCustomerFromLogin()" class="btn-neon" style="flex:1;padding:12px;border-radius:10px;font-weight:700;">🎫 Join</button>
+        <button onclick="showLoginMode('admin')" class="btn-danger" style="padding:12px;border-radius:10px;font-weight:700;">← Admin</button>
+      </div>
+      <p id="loginCustError" style="color:#ff6b6b;font-size:13px;text-align:center;margin-top:8px;display:none;"></p>
+    </div>
+      <div style="font-size:13px;color:rgba(255,255,255,0.5);margin-bottom:8px;">Don't have an account?</div>
+      <button onclick="toggleAuthMode('register')" class="add-btn" style="width:100%;padding:10px;border-radius:10px;font-size:13px;font-weight:700;">➕ Create New Account</button>
+    </div>
+  </div>
+</div>
+
+<!-- REGISTER VIEW (separate page) -->
+<div id="registerView" class="view" style="padding-top:60px;min-height:100vh;align-items:center;justify-content:center;flex-direction:column;">
+  <div class="glass-strong" style="border-radius:24px;padding:28px;max-width:420px;width:90%;text-align:center;">
+    <div style="font-size:20px;font-weight:700;margin-bottom:10px;color:#ffaa00;">Create Admin Account</div>
+    <div style="font-size:13px;color:rgba(255,255,255,0.6);margin-bottom:18px;">Choose username and password for a new admin.</div>
+    <div style="text-align:left;">
+      <label style="display:block;font-size:11px;font-weight:600;color:rgba(255,255,255,0.4);margin-bottom:6px;">Username</label>
+      <input id="regUser" class="glass-input" type="text" placeholder="username" style="width:100%;padding:12px 14px;border-radius:10px;font-size:14px;" />
+    </div>
+    <div style="text-align:left;margin-top:10px;">
+      <label style="display:block;font-size:11px;font-weight:600;color:rgba(255,255,255,0.4);margin-bottom:6px;">Password</label>
+      <input id="regPass" class="glass-input" type="password" placeholder="password" style="width:100%;padding:12px 14px;border-radius:10px;font-size:14px;" />
+    </div>
+    <div style="text-align:left;margin-top:10px;">
+      <label style="display:block;font-size:11px;font-weight:600;color:rgba(255,255,255,0.4);margin-bottom:6px;">Confirm Password</label>
+      <input id="regPass2" class="glass-input" type="password" placeholder="confirm password" style="width:100%;padding:12px 14px;border-radius:10px;font-size:14px;" />
+    </div>
+    <div style="display:flex;gap:8px;margin-top:14px;">
+      <button onclick="createAccount()" class="btn-success" style="flex:1;padding:12px;border-radius:10px;font-weight:700;">Create Account</button>
+      <button onclick="toggleAuthMode('login')" class="btn-neon" style="padding:12px;border-radius:10px;font-weight:700;">Back to Login</button>
+    </div>
+    <p id="regError" style="color:#ff6b6b;font-size:13px;text-align:center;margin-top:12px;display:none;"></p>
+  </div>
+</div>
+
+<!-- TOP NAV -->
+<div id="topNav" style="display:none;position:fixed;top:36px;left:0;right:0;z-index:50;">
+  <div class="glass-strong" style="border-radius:0;border-top:none;border-left:none;border-right:none;padding:0 24px;">
+    <div style="max-width:1400px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;height:60px;">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div style="width:32px;height:32px;background:linear-gradient(135deg,var(--neon2),var(--neon));border-radius:8px;display:flex;align-items:center;justify-content:center;">
+          <svg width="18" height="18" fill="white" viewBox="0 0 24 24"><path d="M3 4h18v2H3V4zm0 7h12v2H3v-2zm0 7h18v2H3v-2z"/></svg>
+        </div>
+        <span style="font-family:'Orbitron',monospace;font-weight:900;font-size:15px;">Table<span style="color:var(--neon);">Flow</span></span>
+      </div>
+      <div style="display:flex;gap:6px;background:rgba(255,255,255,0.03);padding:4px;border-radius:12px;border:1px solid rgba(255,255,255,0.06);">
+        <div class="nav-tab active" id="tabAdmin" onclick="switchView('admin')">⚡ Admin</div>
+        <div class="nav-tab" id="tabCustomer" onclick="switchView('customer')">🎫 Customer</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <div class="pulse-dot" style="width:8px;height:8px;background:var(--neon);border-radius:50%;"></div>
+        <span style="font-size:12px;color:rgba(255,255,255,0.4);font-family:'JetBrains Mono',monospace;">LIVE</span>
+        <span id="adminCodeBadge" style="font-family:'JetBrains Mono',monospace;font-size:12px;color:rgba(255,255,255,0.9);margin-left:8px;display:none;">Admin ID: <span id="topNavAdminCode">----</span></span>
+        <button onclick="logout()" style="margin-left:12px;padding:6px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:rgba(255,255,255,0.03);color:rgba(255,255,255,0.75);cursor:pointer;font-weight:700;">Logout</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ADMIN VIEW -->
+<div id="adminView" class="view" style="padding-top:60px;min-height:100vh;flex-direction:column;">
+  <div style="max-width:1400px;margin:0 auto;padding:24px;width:100%;display:flex;gap:24px;flex:1;">
+    <div style="flex:1;min-width:0;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;">
+        <div>
+          <h2 style="font-size:22px;font-weight:700;letter-spacing:-.5px;">Restaurant Floor</h2>
+            <p style="font-size:13px;color:rgba(255,255,255,0.4);margin-top:2px;" id="adminSubtitle">Loading...</p>
+                <div id="adminIdDisplay" style="margin-top:6px;font-size:12px;color:rgba(255,255,255,0.6);font-family:'JetBrains Mono',monospace;display:none;">Admin ID: <span id="adminIdText">----</span>
+                  <button id="copyAdminIdBtn" onclick="copyAdminId()" style="margin-left:8px;padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,0.06);background:rgba(255,255,255,0.03);color:rgba(255,255,255,0.8);font-size:11px;cursor:pointer;">Copy</button>
+                </div>
+        </div>
+        <button onclick="openStationMode()" class="btn-neon" style="padding:10px 20px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:8px;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 7h.01M17 7h.01M7 17h.01M17 17h.01"/></svg>Station Mode
+        </button>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:24px;">
+        <div class="glass" style="padding:16px;border-radius:12px;"><div style="font-size:11px;color:rgba(255,255,255,0.4);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">Total Tables</div><div style="font-size:28px;font-weight:700;font-family:'JetBrains Mono',monospace;color:var(--neon);" id="statTotal">8</div></div>
+        <div class="glass" style="padding:16px;border-radius:12px;"><div style="font-size:11px;color:rgba(255,255,255,0.4);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">Available</div><div style="font-size:28px;font-weight:700;font-family:'JetBrains Mono',monospace;color:#00ff80;" id="statAvail">0</div></div>
+        <div class="glass" style="padding:16px;border-radius:12px;"><div style="font-size:11px;color:rgba(255,255,255,0.4);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">Occupied</div><div style="font-size:28px;font-weight:700;font-family:'JetBrains Mono',monospace;color:#ff6b6b;" id="statOccup">0</div></div>
+        <div class="glass" style="padding:16px;border-radius:12px;"><div style="font-size:11px;color:rgba(255,255,255,0.4);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">Waiting</div><div style="font-size:28px;font-weight:700;font-family:'JetBrains Mono',monospace;color:#ffd700;" id="statWait">0</div></div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;" id="tablesGrid"></div>
+    </div>
+    <div style="width:320px;flex-shrink:0;">
+      <div class="glass-strong" style="border-radius:16px;padding:20px;height:calc(100vh - 110px);display:flex;flex-direction:column;position:sticky;top:80px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;">
+          <h3 style="font-weight:700;font-size:16px;">Waitlist Queue</h3>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <button id="btnAddGuest" onclick="openAddGuestModal()" class="btn-neon" style="padding:8px 12px;border-radius:10px;font-size:12px;font-weight:700;">➕ Add Guest</button>
+            <div class="status-badge" style="background:rgba(255,215,0,0.1);border:1px solid rgba(255,215,0,0.3);color:#ffd700;">
+            <div style="width:6px;height:6px;background:#ffd700;border-radius:50%;animation:countdown-tick 1s infinite;"></div>
+            <span id="queueCount">0 waiting</span>
+            </div>
+          </div>
+        </div>
+        <div style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;" id="queueList">
+          <div style="text-align:center;color:rgba(255,255,255,0.2);padding:40px 0;font-size:14px;"><div style="font-size:32px;margin-bottom:8px;">🪑</div>No one waiting yet</div>
+        </div>
+        <div style="margin-top:16px;padding-top:16px;border-top:1px solid rgba(255,255,255,0.06);">
+          <div style="font-size:11px;color:rgba(255,255,255,0.3);text-align:center;font-family:'JetBrains Mono',monospace;">EST. WAIT: <span id="estWaitAdmin" style="color:var(--neon);">~0 min</span></div>
+        </div>
+      </div>
+      <!-- ADMIN ORDERS PANEL -->
+      <div class="glass-strong" style="border-radius:16px;padding:20px;margin-top:20px;position:sticky;top:calc(100vh - 280px);">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+          <h3 style="font-weight:700;font-size:15px;color:#ffaa00;">🍛 Kitchen Orders</h3>
+          <div id="adminOrderBadge" style="font-size:11px;color:rgba(255,255,255,0.4);font-family:'JetBrains Mono',monospace;">0 orders</div>
+        </div>
+        <div id="adminOrdersList" style="display:flex;flex-direction:column;gap:8px;max-height:220px;overflow-y:auto;">
+          <div style="text-align:center;color:rgba(255,255,255,0.2);padding:16px 0;font-size:13px;">No orders yet</div>
+        </div>
+      </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- CUSTOMER VIEW -->
+<div id="customerView" class="view" style="padding-top:60px;min-height:100vh;align-items:center;justify-content:flex-start;flex-direction:column;">
+  <div style="width:100%;max-width:1100px;margin:0 auto;padding:24px;display:flex;flex-direction:column;align-items:center;">
+    <div id="custSubTabs" style="display:none;gap:8px;margin-bottom:24px;background:rgba(255,255,255,0.03);padding:6px;border-radius:14px;border:1px solid rgba(255,255,255,0.06);width:fit-content;align-self:center;">
+      <div class="cust-tab active" id="custTabPass" onclick="switchCustTab('pass')">🎫 My Pass</div>
+      <div class="cust-tab" id="custTabMenu" onclick="switchCustTab('menu')" style="position:relative;">🍛 Menu &amp; Order<span id="cartBadge" style="display:none;" class="order-badge">0</span></div>
+      <div class="cust-tab" id="custTabGame" onclick="switchCustTab('game')">🕹️ Play Game</div>
+    </div>
+
+    <!-- PASS PANEL -->
+    <div id="custPassPanel" style="width:100%;display:flex;justify-content:center;">
+      <div id="customerForm" style="width:100%;max-width:440px;" class="fade-in-up">
+        <div class="glass-strong" style="border-radius:24px;padding:40px;">
+          <div style="text-align:center;margin-bottom:32px;">
+            <div style="font-size:48px;margin-bottom:12px;animation:float 3s ease-in-out infinite;">🍽️</div>
+            <h2 style="font-size:26px;font-weight:700;letter-spacing:-.5px;margin-bottom:6px;">Join the Waitlist</h2>
+            <p style="color:rgba(255,255,255,0.4);font-size:14px;">We'll notify you when your table is ready</p>
+          </div>
+          <div style="margin-bottom:20px;">
+            <label style="display:block;font-size:12px;font-weight:600;color:rgba(255,255,255,0.5);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">Full Name</label>
+            <input type="text" id="custName" class="glass-input" placeholder="Enter your name" style="width:100%;padding:14px 16px;border-radius:12px;font-size:15px;">
+          </div>
+          <div style="margin-bottom:28px;">
+            <label style="display:block;font-size:12px;font-weight:600;color:rgba(255,255,255,0.5);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">Party Size</label>
+            <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:8px;" id="partySizeGrid"></div>
+          </div>
+            <div style="margin-bottom:18px;">
+              <label style="display:block;font-size:12px;font-weight:600;color:rgba(255,255,255,0.5);text-transform:uppercase;margin-bottom:8px;">Admin ID (required)</label>
+              <input type="text" id="custAdminId" class="glass-input" placeholder="Enter Admin ID (ask the host)" style="width:100%;padding:10px 12px;border-radius:10px;font-size:14px;">
+            </div>
+          <button onclick="joinWaitlist()" class="btn-neon" style="width:100%;padding:16px;border-radius:12px;font-size:15px;font-weight:700;cursor:pointer;letter-spacing:.5px;">🎫 Get My Pass</button>
+          <p id="custError" style="color:#ff6b6b;font-size:13px;text-align:center;margin-top:12px;display:none;"></p>
+        </div>
+      </div>
+      <div id="customerPass" style="display:none;width:100%;max-width:440px;">
+        <div class="live-pass" style="border-radius:24px;padding:40px;text-align:center;position:relative;overflow:hidden;" id="passCard">
+          <div style="position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--neon),transparent);animation:scan 4s linear infinite;opacity:.5;"></div>
+          <div style="margin-bottom:24px;">
+            <div style="font-size:11px;font-weight:700;letter-spacing:3px;color:rgba(255,255,255,0.3);text-transform:uppercase;margin-bottom:8px;font-family:'JetBrains Mono',monospace;">DIGITAL PASS</div>
+            <div style="font-size:22px;font-weight:700;" id="passName">—</div>
+            <div style="font-size:13px;color:rgba(255,255,255,0.4);margin-top:4px;" id="passParty">Party of —</div>
+          </div>
+          <div id="passStatusBadge" style="margin-bottom:24px;display:flex;justify-content:center;"></div>
+          <div id="positionSection" style="margin-bottom:24px;"></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:24px;" id="passMetrics">
+            <div class="glass" style="padding:16px;border-radius:12px;">
+              <div style="font-size:10px;color:rgba(255,255,255,0.3);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;">Est. Wait</div>
+              <div style="font-size:22px;font-weight:700;font-family:'JetBrains Mono',monospace;color:var(--neon);" id="passWait">—</div>
+              <div style="font-size:10px;color:rgba(255,255,255,0.3);">minutes</div>
+            </div>
+            <div class="glass" style="padding:16px;border-radius:12px;">
+              <div style="font-size:10px;color:rgba(255,255,255,0.3);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;">Time Waited</div>
+              <div style="font-size:22px;font-weight:700;font-family:'JetBrains Mono',monospace;color:#ffd700;" id="passTimeWaited">0:00</div>
+              <div style="font-size:10px;color:rgba(255,255,255,0.3);">mm:ss</div>
+            </div>
+          </div>
+          <div class="glass" style="padding:12px 16px;border-radius:10px;display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+            <span style="font-size:11px;color:rgba(255,255,255,0.3);text-transform:uppercase;letter-spacing:1px;">Confirmation</span>
+            <span style="font-family:'JetBrains Mono',monospace;font-size:14px;color:var(--neon);font-weight:600;" id="passCode">—</span>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button onclick="leaveWaitlist()" class="btn-danger" style="flex:1;padding:12px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;">Leave Waitlist</button>
+            <button onclick="openAdminLoginFromCustomer()" class="btn-neon" style="padding:12px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;">🔐 Back to Admin</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MENU PANEL -->
+    <div id="custMenuPanel" style="display:none;width:100%;max-width:1100px;">
+      <div style="display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap;">
+
+        <!-- Left: Menu Items -->
+        <div style="flex:1;min-width:0;">
+          <!-- Header -->
+          <div style="margin-bottom:24px;">
+            <div style="font-family:'Playfair Display',Georgia,serif;font-size:28px;font-weight:700;color:#ffd700;margin-bottom:4px;text-shadow:0 0 30px rgba(255,180,0,0.3);">
+              🏮 Spice &amp; Royale
+            </div>
+            <div style="font-size:13px;color:rgba(255,255,255,0.35);">Authentic Indian Fine Dining · Order now, served when you're seated</div>
+          </div>
+
+          <!-- Category Filter -->
+          <div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:8px;margin-bottom:24px;scrollbar-width:none;">
+            <div class="menu-cat-btn active" id="cat-all" onclick="filterMenu('all')">🌟 All</div>
+            <div class="menu-cat-btn" id="cat-breakfast" onclick="filterMenu('breakfast')">☀️ Breakfast</div>
+            <div class="menu-cat-btn" id="cat-lunch" onclick="filterMenu('lunch')">🌞 Lunch</div>
+            <div class="menu-cat-btn" id="cat-dinner" onclick="filterMenu('dinner')">🌙 Dinner</div>
+            <div class="menu-cat-btn" id="cat-combos" onclick="filterMenu('combos')">🎁 Combos</div>
+            <div class="menu-cat-btn" id="cat-juices" onclick="filterMenu('juices')">🥤 Drinks</div>
+            <div class="menu-cat-btn" id="cat-desserts" onclick="filterMenu('desserts')">🍮 Desserts</div>
+          </div>
+
+          <!-- Menu Grid -->
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px;" id="menuGrid"></div>
+        </div>
+
+        <!-- Right: Cart -->
+        <div style="width:300px;flex-shrink:0;">
+          <div class="glass-strong" style="border-radius:20px;padding:24px;position:sticky;top:80px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;">
+              <div style="font-family:'Playfair Display',serif;font-size:18px;font-weight:700;color:#ffd700;">Your Order</div>
+              <div id="cartTotal" style="font-family:'Orbitron',monospace;font-size:15px;color:#ffaa00;">₹0</div>
+            </div>
+
+            <!-- Order Status Banner -->
+            <div id="orderStatusBanner" style="display:none;margin-bottom:16px;padding:12px 14px;border-radius:10px;font-size:13px;font-weight:600;text-align:center;"></div>
+
+            <!-- Cart Items -->
+            <div style="min-height:80px;margin-bottom:16px;" id="cartItemsList">
+              <div style="text-align:center;color:rgba(255,255,255,0.2);padding:24px 0;font-size:13px;" id="emptyCartMsg">
+                <div style="font-size:32px;margin-bottom:8px;">🛒</div>
+                Add items from the menu
+              </div>
+            </div>
+
+            <!-- Place / Edit / Cancel Order Btns -->
+            <button onclick="placeOrder()" id="placeOrderBtn" style="width:100%;padding:14px;border-radius:12px;background:linear-gradient(135deg,rgba(255,140,0,0.2),rgba(255,60,0,0.2));border:1px solid rgba(255,140,0,0.5);color:#ffaa00;font-size:14px;font-weight:700;cursor:pointer;letter-spacing:.5px;transition:all .3s;" onmouseover="this.style.boxShadow='0 0 25px rgba(255,140,0,0.3)'" onmouseleave="this.style.boxShadow='none'">
+              🍽️ Place Order (Pending)
+            </button>
+            <button id="editOrderBtn" onclick="editOrder()" style="width:100%;padding:10px;border-radius:10px;margin-top:8px;border:1px solid rgba(255,255,255,0.06);background:rgba(255,255,255,0.02);color:rgba(255,255,255,0.9);display:none;cursor:pointer;font-weight:700;">✏️ Edit Order</button>
+            <button id="cancelOrderBtn" onclick="cancelOrder()" style="width:100%;padding:10px;border-radius:10px;margin-top:8px;border:1px solid rgba(255,80,80,0.18);background:rgba(255,20,20,0.03);color:#ff6b6b;display:none;cursor:pointer;font-weight:700;">🗑️ Cancel Order</button>
+            <div style="margin-top:10px;font-size:11px;color:rgba(255,255,255,0.25);text-align:center;line-height:1.5;">
+              Order stays <span style="color:#ffaa00;">PENDING</span> until you're seated.<br>Kitchen starts cooking the moment your table is assigned.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- GAME PANEL -->
+    <div id="custGamePanel" style="display:none;width:100%;max-width:1100px;">
+      <div style="display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap;">
+        <!-- Game -->
+        <div style="flex:1;min-width:520px;">
+          <div class="glass-strong" style="border-radius:20px;padding:24px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+              <div>
+                <div style="font-family:'Orbitron',monospace;font-size:18px;font-weight:900;color:var(--neon);animation:glow-pulse 3s ease-in-out infinite;">NEON RUNNER</div>
+                <div style="font-size:12px;color:rgba(255,255,255,0.3);margin-top:2px;">Jump obstacles · Shoot drones · Claim the leaderboard</div>
+              </div>
+              <div class="game-hud">
+                <div style="font-size:10px;color:rgba(255,255,255,0.4);font-family:'JetBrains Mono',monospace;">HI-SCORE</div>
+                <div style="font-family:'Orbitron',monospace;font-size:16px;color:#ffd700;" id="hiScoreDisplay">0</div>
+              </div>
+            </div>
+            <div style="position:relative;border-radius:12px;overflow:hidden;border:1px solid rgba(0,212,255,0.2);" id="gameWrapper">
+              <canvas id="gameCanvas" width="640" height="240" style="width:100%;height:auto;display:block;background:#050d1a;"></canvas>
+              <div id="gameOverlay" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;background:rgba(3,7,18,0.88);backdrop-filter:blur(8px);">
+                <div style="font-family:'Orbitron',monospace;font-size:26px;font-weight:900;color:var(--neon);animation:glow-pulse 2s ease-in-out infinite;margin-bottom:8px;" id="overlayTitle">NEON RUNNER</div>
+                <div style="font-size:13px;color:rgba(255,255,255,0.4);margin-bottom:20px;" id="overlaySubtitle">Sprint the neon skyline. Survive as long as you can.</div>
+                <div id="overlayScore" style="display:none;margin-bottom:16px;text-align:center;">
+                  <div style="font-size:12px;color:rgba(255,255,255,0.4);font-family:'JetBrains Mono',monospace;margin-bottom:4px;">FINAL SCORE</div>
+                  <div style="font-family:'Orbitron',monospace;font-size:40px;font-weight:900;color:#ffd700;" id="overlayScoreVal">0</div>
+                </div>
+                <button onclick="startGame()" id="startBtn" class="btn-neon" style="padding:14px 28px;border-radius:12px;font-size:14px;font-weight:700;cursor:pointer;font-family:'Orbitron',monospace;letter-spacing:1px;">▶ START</button>
+                <div style="margin-top:14px;display:flex;gap:16px;font-size:12px;color:rgba(255,255,255,0.3);flex-wrap:wrap;justify-content:center;">
+                  <span>⬆/W/Space = Jump (x2)</span><span>⬇/S = Crouch</span><span>⬅➡/AD = Move</span><span>F/X/Ctrl = Shoot</span>
+                </div>
+              </div>
+            </div>
+            <!-- HUD + on-screen controls below canvas -->
+            <div style="margin-top:10px;font-size:11px;color:rgba(255,255,255,0.2);text-align:center;">Playing as: <span style="color:var(--neon);font-weight:600;" id="playingAs">—</span></div>
+            <div style="display:flex;gap:12px;margin-top:14px;">
+              <div class="game-hud" style="flex:1;text-align:center;"><div style="font-size:10px;color:rgba(255,255,255,0.3);font-family:'JetBrains Mono',monospace;">SCORE</div><div style="font-family:'Orbitron',monospace;font-size:20px;color:var(--neon);" id="liveScore">0</div></div>
+              <div class="game-hud" style="flex:1;text-align:center;"><div style="font-size:10px;color:rgba(255,255,255,0.3);font-family:'JetBrains Mono',monospace;">LEVEL</div><div style="font-family:'Orbitron',monospace;font-size:20px;color:#ffd700;" id="liveLevel">1</div></div>
+              <div class="game-hud" style="flex:1;text-align:center;"><div style="font-size:10px;color:rgba(255,255,255,0.3);font-family:'JetBrains Mono',monospace;">LIVES</div><div style="font-size:18px;" id="liveLives">❤️❤️❤️</div></div>
+              <div class="game-hud" style="flex:1;text-align:center;"><div style="font-size:10px;color:rgba(255,255,255,0.3);font-family:'JetBrains Mono',monospace;">AMMO</div><div style="font-family:'Orbitron',monospace;font-size:20px;color:#00ff80;" id="liveAmmo">5</div></div>
+            </div>
+
+            <!-- ON-SCREEN CONTROLS -->
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;gap:12px;">
+              <!-- D-pad left side -->
+              <div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
+                <!-- Up -->
+                <button onmousedown="btnDown('up')" onmouseup="btnUp('up')" ontouchstart="event.preventDefault();btnDown('up')" ontouchend="btnUp('up')"
+                  style="width:48px;height:48px;border-radius:10px;background:rgba(0,212,255,0.12);border:1px solid rgba(0,212,255,0.35);color:var(--neon);font-size:20px;cursor:pointer;user-select:none;display:flex;align-items:center;justify-content:center;transition:background .1s;"
+                  onmouseenter="this.style.background='rgba(0,212,255,0.25)'" onmouseleave="this.style.background='rgba(0,212,255,0.12)'">⬆</button>
+                <div style="display:flex;gap:6px;">
+                  <!-- Left -->
+                  <button onmousedown="btnDown('left')" onmouseup="btnUp('left')" ontouchstart="event.preventDefault();btnDown('left')" ontouchend="btnUp('left')"
+                    style="width:48px;height:48px;border-radius:10px;background:rgba(0,212,255,0.12);border:1px solid rgba(0,212,255,0.35);color:var(--neon);font-size:20px;cursor:pointer;user-select:none;display:flex;align-items:center;justify-content:center;transition:background .1s;"
+                    onmouseenter="this.style.background='rgba(0,212,255,0.25)'" onmouseleave="this.style.background='rgba(0,212,255,0.12)'">⬅</button>
+                  <!-- Down (crouch) -->
+                  <button onmousedown="btnDown('down')" onmouseup="btnUp('down')" ontouchstart="event.preventDefault();btnDown('down')" ontouchend="btnUp('down')"
+                    style="width:48px;height:48px;border-radius:10px;background:rgba(0,212,255,0.12);border:1px solid rgba(0,212,255,0.35);color:var(--neon);font-size:20px;cursor:pointer;user-select:none;display:flex;align-items:center;justify-content:center;transition:background .1s;"
+                    onmouseenter="this.style.background='rgba(0,212,255,0.25)'" onmouseleave="this.style.background='rgba(0,212,255,0.12)'">⬇</button>
+                  <!-- Right -->
+                  <button onmousedown="btnDown('right')" onmouseup="btnUp('right')" ontouchstart="event.preventDefault();btnDown('right')" ontouchend="btnUp('right')"
+                    style="width:48px;height:48px;border-radius:10px;background:rgba(0,212,255,0.12);border:1px solid rgba(0,212,255,0.35);color:var(--neon);font-size:20px;cursor:pointer;user-select:none;display:flex;align-items:center;justify-content:center;transition:background .1s;"
+                    onmouseenter="this.style.background='rgba(0,212,255,0.25)'" onmouseleave="this.style.background='rgba(0,212,255,0.12)'">➡</button>
+                </div>
+              </div>
+              <!-- Key hint -->
+              <div style="font-size:11px;color:rgba(255,255,255,0.2);text-align:center;flex:1;">
+                <div>Arrow keys / WASD to move</div>
+                <div style="margin-top:3px;">F / X / Ctrl to shoot</div>
+                <div style="margin-top:3px;color:rgba(255,255,255,0.3);font-weight:600;">⬇ Crouch under drones!</div>
+              </div>
+              <!-- Shoot button right side -->
+              <button onmousedown="btnDown('shoot')" onmouseup="btnUp('shoot')" ontouchstart="event.preventDefault();doShoot()" 
+                style="width:90px;height:90px;border-radius:50%;background:linear-gradient(135deg,rgba(0,255,128,0.2),rgba(0,180,80,0.2));border:2px solid rgba(0,255,128,0.5);color:#00ff80;font-size:28px;cursor:pointer;user-select:none;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2px;transition:all .1s;box-shadow:0 0 20px rgba(0,255,128,0.15);"
+                onmouseenter="this.style.boxShadow='0 0 30px rgba(0,255,128,0.4)'" onmouseleave="this.style.boxShadow='0 0 20px rgba(0,255,128,0.15)'">
+                🔫<div style="font-size:10px;font-weight:700;font-family:'Orbitron',monospace;color:#00ff80;line-height:1;">FIRE</div>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Leaderboard -->
+        <div style="width:280px;flex-shrink:0;">
+          <div class="glass-strong" style="border-radius:20px;padding:24px;">
+            <div style="margin-bottom:20px;">
+              <div style="font-family:'Orbitron',monospace;font-size:14px;font-weight:900;color:#ffd700;">🏆 TOP 5 LEADERBOARD</div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:4px;" id="leaderboardList">
+              <div style="text-align:center;color:rgba(255,255,255,0.2);padding:20px 0;font-size:13px;">No scores yet — be first!</div>
+            </div>
+            <div style="margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,255,255,0.06);font-size:11px;color:rgba(255,255,255,0.25);text-align:center;">Top 5 all-time high scores</div>
+          </div>
+          <div class="glass" style="border-radius:16px;padding:20px;margin-top:16px;">
+            <div style="font-size:12px;font-weight:700;color:rgba(255,255,255,0.5);text-transform:uppercase;letter-spacing:1px;margin-bottom:12px;">Controls</div>
+            <div style="display:flex;flex-direction:column;gap:8px;font-size:13px;color:rgba(255,255,255,0.5);">
+              <div>⬆ / W / Space — Jump (x2!)</div>
+              <div>⬇ / S — Crouch under low drones</div>
+              <div>⬅ ➡ / A D — Move left / right</div>
+              <div>F / X / Ctrl — Shoot bullet</div>
+              <div>🔫 Hit drones for +50 bonus</div>
+              <div>⚡ Grab green pods for ammo</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- Station Modal -->
+<div class="modal-overlay" id="stationModal">
+  <div class="glass-strong" style="border-radius:24px;padding:40px;max-width:400px;width:90%;text-align:center;position:relative;">
+    <button onclick="closeStationMode()" style="position:absolute;top:16px;right:16px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.1);color:white;width:32px;height:32px;border-radius:8px;cursor:pointer;font-size:16px;">✕</button>
+    <div style="font-size:13px;font-weight:700;letter-spacing:2px;color:rgba(255,255,255,0.4);text-transform:uppercase;margin-bottom:16px;font-family:'JetBrains Mono',monospace;">Station Mode</div>
+    <h3 style="font-size:22px;font-weight:700;margin-bottom:8px;">Scan to Join</h3>
+    <p style="font-size:13px;color:rgba(255,255,255,0.4);margin-bottom:28px;">Customers scan this QR code to join the waitlist</p>
+    <div style="background:white;border-radius:16px;padding:20px;display:inline-block;margin-bottom:20px;"><div id="qrCode"></div></div>
+    <div style="background:rgba(0,212,255,0.08);border:1px solid rgba(0,212,255,0.2);border-radius:10px;padding:12px 16px;font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--neon);">tableflow.app/join/TBL-<span id="stationCode">A4F9</span></div>
+  </div>
+</div>
+
+<!-- Assign Modal -->
+<div class="modal-overlay" id="assignModal">
+  <div class="glass-strong" style="border-radius:24px;padding:36px;max-width:380px;width:90%;">
+    <h3 style="font-size:20px;font-weight:700;margin-bottom:6px;">Seat Guest</h3>
+    <p style="font-size:13px;color:rgba(255,255,255,0.4);margin-bottom:24px;" id="assignDesc"></p>
+    <div style="display:flex;flex-direction:column;gap:10px;" id="assignOptions"></div>
+    <div style="margin-top:20px;padding-top:16px;border-top:1px solid rgba(255,255,255,0.06);">
+      <button onclick="closeAssignModal()" style="width:100%;padding:12px;border-radius:10px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);color:rgba(255,255,255,0.6);cursor:pointer;font-weight:600;font-size:13px;">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Guest Modal (single instance) -->
+<div class="modal-overlay" id="addGuestModal">
+  <div class="glass-strong" style="border-radius:20px;padding:28px;max-width:920px;width:95%;text-align:left;position:relative;">
+    <button onclick="closeAddGuestModal()" style="position:absolute;top:12px;right:12px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.08);color:white;width:32px;height:32px;border-radius:8px;cursor:pointer;">✕</button>
+    <h3 style="font-size:18px;font-weight:700;margin-bottom:6px;">Add Guest</h3>
+    <p style="font-size:13px;color:rgba(255,255,255,0.45);margin-bottom:12px;">Use the same customer form to add a guest.</p>
+    <div id="addGuestModalContent" style="width:100%;display:flex;justify-content:center;"></div>
+    <div style="display:flex;gap:8px;margin-top:12px;">
+      <button onclick="/* primary action handled in modal form */" class="btn-success" style="flex:1;padding:12px;border-radius:10px;font-weight:700;visibility:hidden;">Add to Waitlist</button>
+      <button onclick="closeAddGuestModal()" class="btn-neon" style="padding:12px;border-radius:10px;font-weight:700;">Close</button>
+    </div>
+    <p id="addGuestError" style="color:#ff6b6b;font-size:13px;text-align:left;margin-top:12px;display:none;"></p>
+  </div>
+</div>
+
+<script>
+// ======================= STATE =======================
+const STATE = {
+  tables:[
+    {id:'T1',name:'Table 1',capacity:2,section:'Patio',occupied:false,guest:null,seated_at:null,duration:60},
+    {id:'T2',name:'Table 2',capacity:4,section:'Main',occupied:false,guest:null,seated_at:null,duration:75},
+    {id:'T3',name:'Table 3',capacity:4,section:'Main',occupied:true,guest:{name:'Williams Party',party:3,code:'WP-001'},seated_at:Date.now()-25*60*1000,duration:60},
+    {id:'T4',name:'Table 4',capacity:6,section:'Private',occupied:false,guest:null,seated_at:null,duration:90},
+    {id:'T5',name:'Table 5',capacity:2,section:'Bar',occupied:true,guest:{name:'Chen',party:2,code:'CH-002'},seated_at:Date.now()-40*60*1000,duration:60},
+    {id:'T6',name:'Table 6',capacity:8,section:'Private',occupied:false,guest:null,seated_at:null,duration:90},
+    {id:'T7',name:'Table 7',capacity:4,section:'Patio',occupied:true,guest:{name:'Rodriguez Family',party:4,code:'RF-003'},seated_at:Date.now()-10*60*1000,duration:75},
+    {id:'T8',name:'Table 8',capacity:2,section:'Main',occupied:false,guest:null,seated_at:null,duration:60},
+  ],
+  queue:[
+    {id:'Q1',name:'Johnson',party:2,joined_at:Date.now()-12*60*1000,code:'JS-1001',status:'waiting',table:null},
+    {id:'Q2',name:'Park Family',party:4,joined_at:Date.now()-8*60*1000,code:'PK-1002',status:'waiting',table:null},
+    {id:'Q3',name:'Martinez',party:3,joined_at:Date.now()-3*60*1000,code:'MZ-1003',status:'waiting',table:null},
+  ],
+  currentCustomer:null,selectedParty:2,
+  leaderboard:[],
+  pendingOrders:[],
+};
+
+let currentView='login', currentCustTab='pass', assigningTable=null, isLoggedIn=false;
+// store previous view when navigating between login/admin/customer to allow 'back' behavior
+let PREV_VIEW = null;
+
+// --- Supabase integration (optional) ---
+const SUPABASE_URL_PLACEHOLDER = 'YOUR_SUPABASE_URL';
+const SUPABASE_ANON_KEY_PLACEHOLDER = 'YOUR_SUPABASE_ANON_KEY';
+let supabaseClient = null; let supabaseEnabled = false;
+function initSupabase(){
+  try{
+    // prefer runtime values stored in localStorage (so file doesn't need editing)
+    const url = localStorage.getItem('supabase_url') || SUPABASE_URL_PLACEHOLDER;
+    const key = localStorage.getItem('supabase_anon_key') || SUPABASE_ANON_KEY_PLACEHOLDER;
+    if(typeof window.supabase!=='undefined' && url && url!==SUPABASE_URL_PLACEHOLDER && key && key!==SUPABASE_ANON_KEY_PLACEHOLDER){
+      supabaseClient = window.supabase.createClient(url, key);
+      supabaseEnabled = true;
+      console.log('Supabase initialized');
+      // persist a copy (already in localStorage when saved via UI)
+      localStorage.setItem('supabase_url', url);
+      localStorage.setItem('supabase_anon_key', key);
+    } else {
+      supabaseEnabled = false;
+    }
+  }catch(e){ console.warn('Supabase init failed',e); supabaseEnabled=false; }
+}
+
+function showSupabaseConfig(){
+  const el = document.getElementById('supabaseConfig'); if(!el) return;
+  el.style.display = el.style.display==='block' ? 'none' : 'block';
+  // populate current values
+  const urlIn = document.getElementById('supaUrlInput'); const keyIn = document.getElementById('supaKeyInput');
+  if(urlIn) urlIn.value = localStorage.getItem('supabase_url') || '';
+  if(keyIn) keyIn.value = localStorage.getItem('supabase_anon_key') || '';
+}
+
+function saveSupabaseConfig(){
+  const url = document.getElementById('supaUrlInput')?.value.trim();
+  const key = document.getElementById('supaKeyInput')?.value.trim();
+  if(!url||!key){ showToast('Both values required','warn'); return; }
+  localStorage.setItem('supabase_url', url); localStorage.setItem('supabase_anon_key', key);
+  initSupabase();
+  if(supabaseEnabled) showToast('Supabase configured','success'); else showToast('Supabase init failed','warn');
+}
+
+function clearSupabaseConfig(){ localStorage.removeItem('supabase_url'); localStorage.removeItem('supabase_anon_key'); initSupabase(); showToast('Supabase keys cleared','info'); }
+
+// ======================= AUTH =======================
+async function performLogin(){
+  const username=document.getElementById('loginUser').value.trim();
+  const password=document.getElementById('loginPass').value.trim();
+  const err=document.getElementById('loginError');
+  if(!username||!password){err.textContent='Username and password are required';err.style.display='block';return;}
+  // If Supabase configured, use remote auth
+  if(supabaseEnabled){
+    try{
+      const email = `${username}@tableflow.local`;
+      const res = await supabaseClient.auth.signInWithPassword({email,password});
+      if(res.error) { err.textContent = res.error.message || 'Login failed'; err.style.display='block'; return; }
+      const user = res.data.user;
+      if(!user){ err.textContent='Login failed'; err.style.display='block'; return; }
+      // fetch admin row
+      const { data, error } = await supabaseClient.from('admins').select('username,code').eq('id', user.id).limit(1);
+      const admin = (data && data[0]) || null;
+      if(!admin){ err.textContent='Admin record not found'; err.style.display='block'; return; }
+      // persist session locally for UI
+      localStorage.setItem('tableflow_logged_in', admin.username);
+      localStorage.setItem('tableflow_admin_code', admin.code||'');
+      isLoggedIn=true; err.style.display='none';
+      document.getElementById('loginView').classList.remove('active');
+      document.getElementById('topNav').style.display='block';
+      switchView('admin'); updateAdminBadge();
+      return;
+    }catch(e){ err.textContent='Login error'; err.style.display='block'; console.error(e); return; }
+  }
+  if(username==='admin'&&password==='password'){
+    isLoggedIn=true;
+    err.style.display='none';
+    document.getElementById('loginView').classList.remove('active');
+    document.getElementById('topNav').style.display='block';
+    switchView('admin');
+    // persist default admin session so admin ID UI updates
+    localStorage.setItem('tableflow_logged_in', username);
+    updateAdminBadge();
+    return;
+  }
+  // try local users
+  loadUsers();
+  const users = window.__TF_USERS||[];
+  const found = users.find(u=>u.username===username);
+  if(found){
+    hashPassword(password).then(h=>{
+      if(h===found.hash){
+        isLoggedIn=true;err.style.display='none';
+        // persist session
+        localStorage.setItem('tableflow_logged_in', username);
+        document.getElementById('loginView').classList.remove('active');
+        document.getElementById('topNav').style.display='block';
+        switchView('admin');
+        updateAdminBadge();
+      } else { err.textContent='Invalid username or password'; err.style.display='block'; }
+    });
+  } else {
+    err.textContent='Invalid username or password'; err.style.display='block';
+  }
+}
+
+// ======= AUTH HELPERS ======
+async function hashPassword(pw){
+  if(!pw) return '';
+  const enc = new TextEncoder().encode(pw);
+  const buf = await crypto.subtle.digest('SHA-256', enc);
+  return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+
+// Ensure the built-in 'admin' account exists in stored users with a unique code
+async function ensureDefaultAdmin(){
+  loadUsers();
+  const users = window.__TF_USERS || [];
+  let changed = false;
+  let admin = users.find(u=>u.username==='admin');
+  if(!admin){
+    // create default admin with hashed password 'password'
+    const h = await hashPassword('password');
+    const code = generateAdminCode();
+    users.push({username:'admin',hash:h,code});
+    window.__TF_USERS = users; saveUsers();
+    changed = true;
+  } else if(!admin.code){
+    admin.code = generateAdminCode(); window.__TF_USERS = users; saveUsers(); changed = true;
+  }
+  return changed;
+}
+
+// ensure every stored user has a unique admin code
+function ensureAllUsersHaveCodes(){
+  loadUsers();
+  const users = window.__TF_USERS || [];
+  let changed = false;
+  users.forEach(u=>{ if(!u.code){ u.code = generateAdminCode(); changed = true; } });
+  if(changed) saveUsers();
+}
+
+function loadUsers(){
+  try{ const raw = localStorage.getItem('tableflow_users'); window.__TF_USERS = raw?JSON.parse(raw):[]; }
+  catch(e){ window.__TF_USERS = []; }
+  // ensure each user has a unique admin code
+  try{
+    if(window.__TF_USERS && Array.isArray(window.__TF_USERS)){
+      let changed=false;
+      window.__TF_USERS.forEach(u=>{ if(!u.code){ u.code = generateAdminCode(); changed=true; } });
+      if(changed) saveUsers();
+    }
+  }catch(e){/* ignore */}
+}
+
+function saveUsers(){ if(window.__TF_USERS) localStorage.setItem('tableflow_users', JSON.stringify(window.__TF_USERS)); }
+
+async function createAccount(){
+  const user=document.getElementById('regUser').value.trim();
+  const p1=document.getElementById('regPass').value;
+  const p2=document.getElementById('regPass2').value;
+  const err=document.getElementById('regError'); err.style.display='none';
+  if(!user||!p1||!p2){ err.textContent='All fields are required'; err.style.display='block'; return; }
+  if(p1!==p2){ err.textContent='Passwords do not match'; err.style.display='block'; return; }
+  // If Supabase is enabled, register via Supabase Auth and insert into admins
+  if(supabaseEnabled){
+    try{
+      const email = `${user}@tableflow.local`;
+      const res = await supabaseClient.auth.signUp({email,password:p1});
+      if(res.error) { err.textContent = res.error.message || 'Registration failed'; err.style.display='block'; return; }
+      const newUser = res.data.user;
+      const code = generateAdminCode();
+      await supabaseClient.from('admins').insert([{id:newUser.id, username:user, code}]);
+      // persist session locally (Supabase manages auth tokens separately)
+      localStorage.setItem('tableflow_logged_in', user);
+      localStorage.setItem('tableflow_admin_code', code);
+      isLoggedIn=true;
+      // Hide register view and proceed
+      const rv=document.getElementById('registerView'); if(rv) rv.classList.remove('active');
+      document.getElementById('loginView').classList.remove('active');
+      document.getElementById('topNav').style.display='block';
+      switchView('admin'); updateAdminBadge();
+      setTimeout(()=>showToast(`Admin code: ${code}`,'info'),400);
+      return;
+    }catch(e){ err.textContent='Registration error'; err.style.display='block'; console.error(e); return; }
+  }
+  loadUsers();
+  const users = window.__TF_USERS||[];
+  if(users.find(u=>u.username===user)){ err.textContent='Username already exists'; err.style.display='block'; return; }
+  const h = await hashPassword(p1);
+  const code = generateAdminCode();
+  users.push({username:user,hash:h,code}); window.__TF_USERS = users; saveUsers();
+  // show user their admin code briefly
+  setTimeout(()=>showToast(`Admin code: ${code}`,'info'),400);
+  // auto-login
+  localStorage.setItem('tableflow_logged_in', user);
+  isLoggedIn=true;
+  // Hide register view and proceed
+  const rv=document.getElementById('registerView'); if(rv) rv.classList.remove('active');
+  document.getElementById('loginView').classList.remove('active');
+  document.getElementById('topNav').style.display='block';
+  switchView('admin');
+  updateAdminBadge();
+}
+
+// generate a short unique admin code
+function generateAdminCode(){
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  let code=''; for(let i=0;i<6;i++) code+=chars[Math.floor(Math.random()*chars.length)];
+  // avoid collisions
+  if(window.__TF_USERS && window.__TF_USERS.find(u=>u.code===code)) return generateAdminCode();
+  return code;
+}
+
+function toggleAuthMode(mode){
+  const lv=document.getElementById('loginView');
+  const rv=document.getElementById('registerView');
+  if(mode==='register'){
+    if(lv) lv.classList.remove('active');
+    if(rv) rv.classList.add('active');
+  } else {
+    if(rv) rv.classList.remove('active');
+    if(lv) lv.classList.add('active');
+  }
+}
+
+function logout(){
+  // clear session and return to login
+  localStorage.removeItem('tableflow_logged_in');
+  isLoggedIn=false;
+  currentView='login';
+  // hide admin/customer/register views
+  const av=document.getElementById('adminView'); if(av) av.classList.remove('active');
+  const cv=document.getElementById('customerView'); if(cv) cv.classList.remove('active');
+  const rv=document.getElementById('registerView'); if(rv) rv.classList.remove('active');
+  // show login
+  const lv=document.getElementById('loginView'); if(lv) lv.classList.add('active');
+  document.getElementById('topNav').style.display='none';
+  hideAdminUiElements();
+  showToast('Logged out','info');
+}
+
+// ensure admin UI elements hidden (useful after logout)
+function hideAdminUiElements(){
+  const banner = document.getElementById('adminBanner'); if(banner) banner.style.display='none';
+  const badge = document.getElementById('adminCodeBadge'); if(badge) badge.style.display='none';
+  const disp = document.getElementById('adminIdDisplay'); if(disp) disp.style.display='none';
+}
+
+function openAddGuestModal(){
+  ADMIN_SELECTED_PARTY = 2;
+  renderAdminPartyGrid();
+  console.log('openAddGuestModal called');
+  showToast('Opening Add Guest dialog','info');
+  const modal = document.getElementById('addGuestModal');
+  if(modal){
+    // ensure visible even if CSS conflicts
+    modal.style.display = 'flex';
+    modal.style.zIndex = 2000;
+    modal.classList.add('active');
+    // populate modal with a standalone copy of the customer join form (admin-specific IDs)
+    try{
+      const modalContent = document.getElementById('addGuestModalContent');
+      if(modalContent){
+        modalContent.innerHTML = `
+          <div style="width:100%;max-width:440px;display:flex;justify-content:center;">
+            <div id="adminCustForm" class="fade-in-up" style="width:100%;">
+              <div class="glass-strong" style="border-radius:24px;padding:24px;">
+                <div style="text-align:center;margin-bottom:20px;">
+                  <div style="font-size:36px;margin-bottom:8px;">🍽️</div>
+                  <h3 style="font-size:20px;font-weight:700;margin-bottom:6px;">Join the Waitlist</h3>
+                  <p style="color:rgba(255,255,255,0.45);font-size:13px;">We'll notify the guest when their table is ready</p>
+                </div>
+                <div style="margin-bottom:12px;">
+                  <label style="display:block;font-size:12px;font-weight:600;color:rgba(255,255,255,0.5);text-transform:uppercase;margin-bottom:8px;">Full Name</label>
+                  <input type="text" id="adminCustName" class="glass-input" placeholder="Enter guest name" style="width:100%;padding:12px 14px;border-radius:12px;font-size:15px;" />
+                </div>
+                <div style="margin-bottom:16px;">
+                  <label style="display:block;font-size:12px;font-weight:600;color:rgba(255,255,255,0.5);text-transform:uppercase;margin-bottom:8px;">Party Size</label>
+                  <div id="adminPartyGridModal" style="display:grid;grid-template-columns:repeat(6,1fr);gap:8px;"></div>
+                </div>
+                <button id="adminGetPassBtn" class="btn-neon" style="width:100%;padding:14px;border-radius:12px;font-size:15px;font-weight:700;cursor:pointer;letter-spacing:.5px;">🎫 Get My Pass</button>
+                <p id="adminCustError" style="color:#ff6b6b;font-size:13px;text-align:center;margin-top:12px;display:none;"></p>
+              </div>
+            </div>
+            <div id="adminCustomerPass" style="display:none;width:100%;max-width:440px;margin-left:12px;">
+              <div class="live-pass" style="border-radius:24px;padding:20px;text-align:center;position:relative;overflow:hidden;">
+                <div style="font-size:12px;color:rgba(255,255,255,0.3);text-transform:uppercase;letter-spacing:3px;margin-bottom:8px;font-family:'JetBrains Mono',monospace;">DIGITAL PASS</div>
+                <div style="font-size:20px;font-weight:700;" id="adminPassName">—</div>
+                <div style="font-size:13px;color:rgba(255,255,255,0.4);margin-top:4px;" id="adminPassParty">Party of —</div>
+                <div id="adminPassStatus" style="margin-top:10px;"></div>
+                <div style="margin-top:16px;font-family:'JetBrains Mono',monospace;font-size:14px;color:var(--neon);font-weight:600;" id="adminPassCode">—</div>
+                <div style="margin-top:12px;"><button onclick="closeAddGuestModal()" class="btn-neon" style="padding:10px 14px;border-radius:10px;">Close</button></div>
+              </div>
+            </div>
+          </div>`;
+        // render modal party grid buttons and bind join
+        renderAdminModalPartyGrid();
+        const btn = document.getElementById('adminGetPassBtn'); if(btn) btn.addEventListener('click', adminJoinWaitlist);
+        const cname = document.getElementById('adminCustName'); if(cname) setTimeout(()=>cname.focus(),60);
+      }
+    }catch(e){console.warn('Could not populate admin modal content',e);}
+    return;
+  }
+  console.error('Add Guest modal element not found in DOM');
+}
+function closeAddGuestModal(){
+  const modal = document.getElementById('addGuestModal');
+  if(modal){
+    modal.classList.remove('active');
+    // also clear any forced inline styles so it truly hides
+    modal.style.display = 'none';
+    modal.style.zIndex = '';
+  }
+  // clear modal content so next open starts fresh
+  const modalContent = document.getElementById('addGuestModalContent'); if(modalContent) modalContent.innerHTML='';
+  ADMIN_SELECTED_PARTY = 2; renderAdminPartyGrid();
+}
+
+// Render party grid inside admin modal
+function renderAdminModalPartyGrid(){
+  const container = document.getElementById('adminPartyGridModal');
+  if(!container) return;
+  container.innerHTML = [1,2,3,4,5,6].map(n=>
+    `<button id="adminModalParty${n}" onclick="selectAdminModalParty(${n})" style="padding:10px;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;${n===ADMIN_SELECTED_PARTY?'background:linear-gradient(135deg,rgba(0,212,255,0.15),rgba(0,102,255,0.15));border:1px solid rgba(0,212,255,0.4);color:var(--neon);':'background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);color:rgba(255,255,255,0.5);'}">${n}</button>`
+  ).join('');
+}
+
+function selectAdminModalParty(n){ ADMIN_SELECTED_PARTY = n; renderAdminModalPartyGrid(); }
+
+function adminJoinWaitlist(){
+  const nameEl = document.getElementById('adminCustName');
+  const err = document.getElementById('adminCustError'); if(err) err.style.display='none';
+  if(!nameEl) return showToast('Name input not found','error');
+  const name = nameEl.value.trim(); if(!name){ if(err){err.textContent='Please enter guest name';err.style.display='block';} return; }
+  const party = (typeof ADMIN_SELECTED_PARTY !== 'undefined' ? ADMIN_SELECTED_PARTY : 2);
+  const code = name.split(' ').map(w=>w[0]||'').join('').toUpperCase().slice(0,2)+'-'+Math.floor(1000+Math.random()*9000);
+  const guest = { id:'Q'+Date.now(), name, party, joined_at:Date.now(), code, status:'waiting', table:null };
+  // assign to logged-in admin's queue if present
+  try{ const logged = localStorage.getItem('tableflow_logged_in'); if(logged){ loadUsers(); const u=(window.__TF_USERS||[]).find(x=>x.username===logged); if(u && u.code) guest.owner = u.code; } }catch(e){}
+  STATE.queue.push(guest);
+  renderAll();
+  // show admin pass inside modal
+  try{
+    const form = document.getElementById('adminCustForm'); if(form) form.style.display='none';
+    const pass = document.getElementById('adminCustomerPass'); if(pass) pass.style.display='block';
+    const pn = document.getElementById('adminPassName'); if(pn) pn.textContent = guest.name;
+    const pp = document.getElementById('adminPassParty'); if(pp) pp.textContent = `Party of ${guest.party}`;
+    const pc = document.getElementById('adminPassCode'); if(pc) pc.textContent = guest.code;
+  }catch(e){/* ignore */}
+  showToast(`✓ ${guest.name} added to waitlist`,'success');
+  setTimeout(()=>{ closeAddGuestModal(); }, 1500);
+}
+
+function addGuestAdmin(){
+  const nameEl=document.getElementById('addGuestName');
+  const partyEl=document.getElementById('adminPartyGrid');
+  const err=document.getElementById('addGuestError'); err.style.display='none';
+  const name = nameEl.value.trim(); const party = (typeof ADMIN_SELECTED_PARTY !== 'undefined' ? ADMIN_SELECTED_PARTY : 1);
+  if(!name){ err.textContent='Please enter guest name'; err.style.display='block'; return; }
+  const code = name.split(' ').map(w=>w[0]||'').join('').toUpperCase().slice(0,2)+'-'+Math.floor(1000+Math.random()*9000);
+  const guest = { id:'Q'+Date.now(), name, party, joined_at:Date.now(), code, status:'waiting', table:null };
+  try{ const logged = localStorage.getItem('tableflow_logged_in'); if(logged){ loadUsers(); const u=(window.__TF_USERS||[]).find(x=>x.username===logged); if(u && u.code) guest.owner = u.code; } }catch(e){}
+  STATE.queue.push(guest);
+  renderAll();
+  closeAddGuestModal();
+  showToast(`✓ ${name} added to waitlist`,'success');
+}
+
+// Prompt fallback for quick add if modal isn't working
+function addGuestPrompt(){
+  const name = prompt('Guest name:');
+  if(!name) return;
+  let party = prompt('Party size (1-6):','2');
+  if(party===null) return;
+  party = parseInt(party,10)||2; if(party<1) party=1; if(party>6) party=6;
+  const code = name.split(' ').map(w=>w[0]||'').join('').toUpperCase().slice(0,2)+'-'+Math.floor(1000+Math.random()*9000);
+  const guest = { id:'Q'+Date.now(), name:name.trim(), party, joined_at:Date.now(), code, status:'waiting', table:null };
+  STATE.queue.push(guest);
+  renderAll();
+  showToast(`✓ ${guest.name} added to waitlist`,'success');
+}
+
+// ===== Admin party grid (match customer UI) =====
+let ADMIN_SELECTED_PARTY = 2;
+function renderAdminPartyGrid(){
+  const container = document.getElementById('adminPartyGrid');
+  if(!container) return;
+  container.innerHTML = [1,2,3,4,5,6].map(n=>
+    `<button id="adminParty${n}" onclick="selectAdminParty(${n})" style="padding:10px;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;${n===ADMIN_SELECTED_PARTY?'background:linear-gradient(135deg,rgba(0,212,255,0.15),rgba(0,102,255,0.15));border:1px solid rgba(0,212,255,0.4);color:var(--neon);':'background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);color:rgba(255,255,255,0.5);'}">${n}</button>`
+  ).join('');
+}
+
+function selectAdminParty(n){ ADMIN_SELECTED_PARTY = n; renderAdminPartyGrid(); }
+
+// ensure grid renders when modal opens
+// (openAddGuestModal implemented above)
+
+// ======================= PARTICLES =======================
+function createParticles(){
+  const c=document.getElementById('particles');
+  for(let i=0;i<12;i++){const p=document.createElement('div');p.className='particle';p.style.left=Math.random()*100+'vw';p.style.animationDuration=(10+Math.random()*20)+'s';p.style.animationDelay=(Math.random()*20)+'s';c.appendChild(p);}
+}
+
+// ======================= VIEW SWITCHING =======================
+function switchView(view){
+  // allow customer view without login; require login only for admin
+  if(view==='admin' && !isLoggedIn) return;
+  currentView=view;
+  const av=document.getElementById('adminView'), cv=document.getElementById('customerView');
+  document.getElementById('tabAdmin').className='nav-tab'+(view==='admin'?' active':'');
+  document.getElementById('tabCustomer').className='nav-tab'+(view==='customer'?' active':'');
+  if(view==='admin'){av.classList.add('active');cv.classList.remove('active');}
+  else{cv.classList.add('active');av.classList.remove('active');renderCustomerView();}
+
+  // update admin badge/display according to active view
+  updateAdminBadge();
+}
+
+function showLoginMode(mode){
+  const adminPanel = document.getElementById('adminLoginPanel');
+  const custPanel = document.getElementById('customerLoginPanel');
+  const title = document.getElementById('loginTitle');
+  const passPanel = document.getElementById('loginPass')?.parentElement;
+  const loginBtn = document.getElementById('loginBtn');
+  if(mode==='customer'){
+    if(adminPanel) adminPanel.style.display='none';
+    if(custPanel) custPanel.style.display='block';
+    if(passPanel) passPanel.style.display='none';
+    if(loginBtn) loginBtn.style.display='none';
+    if(title) title.textContent = 'Customer Quick Join';
+    // show/hide back btn
+    const back = document.getElementById('backToPrevBtn'); if(back) back.style.display = PREV_VIEW? 'inline-block':'none';
+    const backWL = document.getElementById('backToWaitlistBtn'); if(backWL) backWL.style.display = (PREV_VIEW==='customer' && STATE.currentCustomer)? 'inline-block':'none';
+    return;
+  }
+  // admin mode
+  if(adminPanel) adminPanel.style.display='block';
+  if(custPanel) custPanel.style.display='none';
+  if(passPanel) passPanel.style.display='block';
+  if(loginBtn) loginBtn.style.display='inline-block';
+  if(title) title.textContent = 'Admin Login';
+  const back = document.getElementById('backToPrevBtn'); if(back) back.style.display = PREV_VIEW? 'inline-block':'none';
+  const backWL = document.getElementById('backToWaitlistBtn'); if(backWL) backWL.style.display = (PREV_VIEW==='customer' && STATE.currentCustomer)? 'inline-block':'none';
+}
+
+function openAdminLoginFromCustomer(){
+  // remember where we came from so we can go back
+  PREV_VIEW = currentView || 'customer';
+  // show login panel and admin mode
+  const lv = document.getElementById('loginView'); if(lv){ lv.classList.add('active'); lv.style.alignItems='center'; lv.style.justifyContent='center'; }
+  window.scrollTo(0,0);
+  // hide customer view while on login
+  const cv = document.getElementById('customerView'); if(cv) cv.classList.remove('active');
+  showLoginMode('admin');
+  // hide top nav while on login
+  const tn = document.getElementById('topNav'); if(tn) tn.style.display='none';
+}
+
+function returnToPreviousView(){
+  if(!PREV_VIEW) return;
+  const pv = PREV_VIEW; PREV_VIEW = null;
+  // hide login panel
+  const lv = document.getElementById('loginView'); if(lv) lv.classList.remove('active');
+  window.scrollTo(0,0);
+  // restore previous view
+  if(pv==='customer'){
+    const cv = document.getElementById('customerView'); if(cv) cv.classList.add('active');
+    // ensure the customer's pass view is shown if they were in line
+    if(STATE.currentCustomer){ switchView('customer'); renderCustomerView(); }
+    else { switchView('customer'); }
+  } else if(pv==='admin'){
+    // if logged in, open admin view; otherwise show admin login
+    if(isLoggedIn) { switchView('admin'); }
+    else { const lv2 = document.getElementById('loginView'); if(lv2) lv2.classList.add('active'); showLoginMode('admin'); }
+  } else {
+    // fallback
+    switchView(pv);
+  }
+  // ensure top nav visibility according to login
+  const tn = document.getElementById('topNav'); if(tn) tn.style.display = isLoggedIn? 'block':'none';
+}
+
+function goBackToWaitlist(){
+  // hide login, restore customer view and focus on customer's pass
+  const lv = document.getElementById('loginView'); if(lv) lv.classList.remove('active');
+  switchView('customer');
+  if(STATE.currentCustomer){ renderCustomerView(); }
+  window.scrollTo(0,0);
+}
+
+function submitCustomerFromLogin(){
+  const name = (document.getElementById('loginCustName')||{}).value?.trim();
+  const adminId = (document.getElementById('loginCustAdminId')||{}).value?.trim().toUpperCase();
+  const err = document.getElementById('loginCustError'); if(err) err.style.display='none';
+  if(!name){ if(err){ err.textContent='Please enter your name'; err.style.display='block'; } return; }
+  if(!adminId){ if(err){ err.textContent='Admin ID is required'; err.style.display='block'; } return; }
+  // copy values into main customer form and call join
+  const mainName = document.getElementById('custName'); if(mainName) mainName.value = name;
+  const mainAdmin = document.getElementById('custAdminId'); if(mainAdmin) mainAdmin.value = adminId;
+  // ensure customer view becomes active and then join
+  document.getElementById('loginView')?.classList.remove('active');
+  switchView('customer');
+  // small delay to allow render
+  setTimeout(()=>{ joinWaitlist(); }, 120);
+}
+
+function switchCustTab(tab){
+  currentCustTab=tab;
+  document.getElementById('custTabPass').className='cust-tab'+(tab==='pass'?' active':'');
+  document.getElementById('custTabMenu').className='cust-tab'+(tab==='menu'?' active':'');
+  document.getElementById('custTabGame').className='cust-tab'+(tab==='game'?' active':'');
+  document.getElementById('custPassPanel').style.display=tab==='pass'?'block':'none';
+  document.getElementById('custMenuPanel').style.display=tab==='menu'?'block':'none';
+  document.getElementById('custGamePanel').style.display=tab==='game'?'block':'none';
+  // ensure pass panel keeps its flex centering when active
+  if(tab==='pass'){ const p=document.getElementById('custPassPanel'); if(p) p.style.display='flex'; }
+  if(tab==='game'){
+    const name=STATE.currentCustomer?STATE.currentCustomer.name:'Guest';
+    document.getElementById('playingAs').textContent=name;
+    G.playerName=name;
+    renderLeaderboard();
+  }
+  if(tab==='menu'){
+    renderMenuGrid();
+    renderCart();
+    updateOrderStatusBanner();
+  }
+}
+
+// ======================= ADMIN RENDER =======================
+function renderTables(){
+  const grid=document.getElementById('tablesGrid');
+  const avail=STATE.tables.filter(t=>!t.occupied).length;
+  const occ=STATE.tables.filter(t=>t.occupied).length;
+  document.getElementById('statTotal').textContent=STATE.tables.length;
+  document.getElementById('statAvail').textContent=avail;
+  document.getElementById('statOccup').textContent=occ;
+  document.getElementById('statWait').textContent=STATE.queue.filter(q=>q.status==='waiting').length;
+  document.getElementById('adminSubtitle').textContent=`${avail} available · ${occ} occupied · ${STATE.queue.length} in queue`;
+  grid.innerHTML=STATE.tables.map(t=>{
+    const el=t.seated_at?Math.floor((Date.now()-t.seated_at)/60000):0;
+    const prog=t.occupied?Math.min(100,(el/t.duration)*100):0;
+    const rem=t.occupied?Math.max(0,t.duration-el):0;
+    const over=rem===0&&t.occupied;
+    return `<div class="glass ${t.occupied?'table-occupied':'table-available'}" style="border-radius:16px;padding:20px;transition:all .4s;position:relative;overflow:hidden;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;">
+        <div><div style="font-weight:700;font-size:15px;">${t.name}</div><div style="font-size:11px;color:rgba(255,255,255,0.35);margin-top:2px;">${t.section} · Up to ${t.capacity}</div></div>
+        <div class="status-badge" style="${t.occupied?`background:rgba(255,${over?200:100},${over?0:100},.1);border:1px solid rgba(255,${over?200:100},${over?0:100},.3);color:${over?'#ffc800':'#ff6b6b'};`:'background:rgba(0,255,128,.1);border:1px solid rgba(0,255,128,.3);color:#00ff80;'}">${t.occupied?(over?'⚡ Overdue':'● Occupied'):'○ Available'}</div>
+      </div>
+      ${t.occupied&&t.guest?`
+        <div style="background:rgba(255,255,255,0.04);border-radius:10px;padding:12px;margin-bottom:14px;">
+          <div style="font-weight:600;font-size:14px;">${t.guest.name}</div>
+          <div style="font-size:12px;color:rgba(255,255,255,0.4);">Party of ${t.guest.party} · ${el}min ago</div>
+        </div>
+        <div style="margin-bottom:14px;">
+          <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
+            <span style="font-size:11px;color:rgba(255,255,255,0.35);">Meal Progress</span>
+            <span style="font-size:11px;color:${over?'#ffc800':'rgba(255,255,255,0.5)'};font-family:'JetBrains Mono',monospace;">${over?'OVERDUE':rem+'min left'}</span>
+          </div>
+          <div class="progress-bar"><div class="progress-fill" style="width:${prog}%;background:${over?'linear-gradient(90deg,#ff6b6b,#ffc800)':'linear-gradient(90deg,var(--neon2),var(--neon))'}"></div></div>
+        </div>
+        <button onclick="clearTable('${t.id}')" class="btn-danger" style="width:100%;padding:10px;border-radius:10px;font-size:12px;font-weight:600;cursor:pointer;">✓ Mark as Cleared</button>
+      `:`
+        <div style="display:flex;gap:8px;">
+          <button onclick="openAssignModal('${t.id}')" class="btn-neon" style="flex:1;padding:10px;border-radius:10px;font-size:12px;font-weight:600;cursor:pointer;">Seat Guest</button>
+          <button onclick="assignBestFit('${t.id}')" class="btn-success tooltip" data-tip="Auto-assign from queue" style="padding:10px 14px;border-radius:10px;font-size:12px;font-weight:600;cursor:pointer;">⚡ Best Fit</button>
+        </div>
+      `}
+    </div>`;
+  }).join('');
+}
+
+function renderQueue(){
+  const list=document.getElementById('queueList');
+  let waiting = STATE.queue.filter(q=>q.status==='waiting');
+  // if admin view, show only entries for the logged-in admin
+  if(currentView==='admin'){
+    const logged = localStorage.getItem('tableflow_logged_in');
+    if(logged){ loadUsers(); const u = (window.__TF_USERS||[]).find(x=>x.username===logged); if(u && u.code){ waiting = waiting.filter(q=>q.owner===u.code); }}
+  }
+  document.getElementById('queueCount').textContent=`${waiting.length} waiting`;
+  document.getElementById('estWaitAdmin').textContent=`~${waiting.length*20} min`;
+  if(!waiting.length){list.innerHTML=`<div style="text-align:center;color:rgba(255,255,255,0.2);padding:40px 0;font-size:14px;"><div style="font-size:32px;margin-bottom:8px;">🪑</div>No one waiting yet</div>`;return;}
+  list.innerHTML=waiting.map((q,i)=>{
+    const el=Math.floor((Date.now()-q.joined_at)/60000);
+    const es=Math.floor((Date.now()-q.joined_at)/1000)%60;
+    return `<div class="glass queue-item" style="border-radius:12px;padding:14px;animation-delay:${i*.05}s;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div style="width:32px;height:32px;background:linear-gradient(135deg,rgba(0,212,255,0.2),rgba(0,102,255,0.2));border:1px solid rgba(0,212,255,0.2);border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;font-family:'JetBrains Mono',monospace;color:var(--neon);">${i+1}</div>
+          <div><div style="font-weight:600;font-size:14px;">${q.name}</div><div style="font-size:11px;color:rgba(255,255,255,0.35);">${q.code}</div></div>
+        </div>
+        <div style="text-align:right;"><div style="font-size:13px;font-weight:700;color:#ffd700;font-family:'JetBrains Mono',monospace;">${el}:${String(es).padStart(2,'0')}</div><div style="font-size:10px;color:rgba(255,255,255,0.3);">waited</div></div>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <div class="status-badge" style="background:rgba(255,215,0,0.08);border:1px solid rgba(255,215,0,0.2);color:#ffd700;font-size:10px;padding:3px 10px;">👥 Party of ${q.party}</div>
+        <button onclick="removeFromQueue('${q.id}')" style="background:none;border:none;color:rgba(255,100,100,0.5);cursor:pointer;font-size:12px;padding:4px 8px;border-radius:6px;transition:all .2s;" onmouseover="this.style.color='#ff6b6b'" onmouseout="this.style.color='rgba(255,100,100,0.5)'">Remove</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ======================= ADMIN ACTIONS =======================
+function assignBestFit(tableId){
+  const table=STATE.tables.find(t=>t.id===tableId);
+  if(!table||table.occupied) return;
+  const cands=STATE.queue.filter(q=>q.status==='waiting'&&q.party<=table.capacity);
+  if(!cands.length){showToast('No suitable guests in queue','warn');return;}
+  seatGuest(tableId,cands[0].id);
+  showToast(`✓ ${cands[0].name} seated at ${table.name}`,'success');
+}
+
+function seatGuest(tableId,queueId){
+  const table=STATE.tables.find(t=>t.id===tableId);
+  const guest=STATE.queue.find(q=>q.id===queueId);
+  if(!table||!guest) return;
+  table.occupied=true;table.guest={name:guest.name,party:guest.party,code:guest.code};table.seated_at=Date.now();
+  guest.status='seated';guest.table=tableId;
+  if(STATE.currentCustomer&&STATE.currentCustomer.id===queueId){STATE.currentCustomer.status='seated';STATE.currentCustomer.table=tableId;STATE.currentCustomer.tableName=table.name;}
+  // ---- Activate any pending food order for this guest ----
+  if(STATE.pendingOrders){
+    const order=STATE.pendingOrders.find(o=>o.customerId===queueId&&o.status==='pending');
+    if(order){ order.tableName=table.name; activateOrder(queueId); }
+  }
+  renderAll();closeAssignModal();
+}
+
+function clearTable(tableId){
+  const t=STATE.tables.find(t=>t.id===tableId);
+  if(!t) return;
+  t.occupied=false;t.guest=null;t.seated_at=null;
+  renderAll();showToast(`${t.name} cleared`,'success');
+}
+
+function removeFromQueue(queueId){
+  const idx=STATE.queue.findIndex(q=>q.id===queueId);
+  if(idx>-1) STATE.queue.splice(idx,1);
+  if(STATE.currentCustomer&&STATE.currentCustomer.id===queueId) STATE.currentCustomer=null;
+  renderAll();
+}
+
+function openAssignModal(tableId){
+  assigningTable=tableId;
+  const table=STATE.tables.find(t=>t.id===tableId);
+  document.getElementById('assignDesc').textContent=`${table.name} · Capacity: ${table.capacity}`;
+  const cands=STATE.queue.filter(q=>q.status==='waiting'&&q.party<=table.capacity);
+  document.getElementById('assignOptions').innerHTML=!cands.length
+    ?`<div style="text-align:center;color:rgba(255,255,255,0.3);padding:20px;">No eligible guests</div>`
+    :cands.map(q=>{
+        const el=Math.floor((Date.now()-q.joined_at)/60000);
+        return `<button onclick="seatGuest('${tableId}','${q.id}')" class="glass" style="padding:16px;border-radius:12px;text-align:left;cursor:pointer;border:1px solid rgba(255,255,255,0.08);transition:all .3s;width:100%;" onmouseover="this.style.borderColor='rgba(0,212,255,0.4)'" onmouseout="this.style.borderColor='rgba(255,255,255,0.08)'">
+          <div style="display:flex;align-items:center;justify-content:space-between;">
+            <div><div style="font-weight:600;color:white;margin-bottom:4px;">${q.name}</div><div style="font-size:12px;color:rgba(255,255,255,0.4);">Party of ${q.party} · ${el}min · ${q.code}</div></div>
+            <div style="color:var(--neon);font-size:20px;">→</div>
+          </div>
+        </button>`;
+      }).join('');
+  document.getElementById('assignModal').classList.add('active');
+}
+function closeAssignModal(){document.getElementById('assignModal').classList.remove('active');}
+
+// ======================= CUSTOMER =======================
+function initPartySizeGrid(){
+  document.getElementById('partySizeGrid').innerHTML=[1,2,3,4,5,6].map(n=>
+    `<button onclick="selectParty(${n})" id="party${n}" style="padding:12px;border-radius:10px;font-size:16px;font-weight:700;cursor:pointer;transition:all .2s;${n===2?'background:linear-gradient(135deg,rgba(0,212,255,0.15),rgba(0,102,255,0.15));border:1px solid rgba(0,212,255,0.4);color:var(--neon);':'background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);color:rgba(255,255,255,0.5);'}">${n}</button>`
+  ).join('');
+}
+
+function selectParty(n){
+  STATE.selectedParty=n;
+  [1,2,3,4,5,6].forEach(i=>{
+    const b=document.getElementById(`party${i}`);
+    b.style.cssText=`padding:12px;border-radius:10px;font-size:16px;font-weight:700;cursor:pointer;transition:all .2s;${i===n?'background:linear-gradient(135deg,rgba(0,212,255,0.15),rgba(0,102,255,0.15));border:1px solid rgba(0,212,255,0.4);color:var(--neon);':'background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);color:rgba(255,255,255,0.5);'}`;
+  });
+}
+
+function joinWaitlist(){
+  const nameEl=document.getElementById('custName');
+  const name=nameEl.value.trim();
+  const errEl=document.getElementById('custError');
+  if(!name){errEl.textContent='Please enter your name';errEl.style.display='block';return;}
+  errEl.style.display='none';
+  // Admin ID is required — validate and map to admin code
+  loadUsers();
+  let ownerAdmin = null;
+  const adminInput = document.getElementById('custAdminId');
+  if(!adminInput){ errEl.textContent='Admin ID field missing'; errEl.style.display='block'; return; }
+  const entered = adminInput.value.trim().toUpperCase();
+  if(!entered){ errEl.textContent='Admin ID is required'; errEl.style.display='block'; return; }
+  const admin = (window.__TF_USERS||[]).find(u=>u.code===entered);
+  if(!admin){ errEl.textContent='Invalid Admin ID'; errEl.style.display='block'; return; }
+  ownerAdmin = admin.code;
+  const code=name.split(' ').map(w=>w[0]).join('').toUpperCase().slice(0,2)+'-'+Math.floor(1000+Math.random()*9000);
+  const customer={id:'Q'+Date.now(),name,party:STATE.selectedParty,joined_at:Date.now(),code,status:'waiting',table:null,tableName:null,owner:ownerAdmin||null};
+  STATE.queue.push(customer);STATE.currentCustomer=customer;
+  document.getElementById('customerForm').style.display='none';
+  document.getElementById('customerPass').style.display='block';
+  document.getElementById('custSubTabs').style.display='flex';
+  G.playerName=name;document.getElementById('playingAs').textContent=name;
+  renderAll();renderCustomerPass();
+  // If opened inside admin modal, close modal after a short delay and restore customer panel
+  try{
+    const modal = document.getElementById('addGuestModal');
+    if(modal && modal.classList.contains('active')){
+      setTimeout(()=>{ closeAddGuestModal(); }, 1800);
+    }
+  }catch(e){/* ignore */}
+}
+
+function leaveWaitlist(){
+  if(STATE.currentCustomer) removeFromQueue(STATE.currentCustomer.id);
+  STATE.currentCustomer=null;
+  // clear cart
+  CART.items=[];CART.status='empty';CART.orderId=null;
+  document.getElementById('customerForm').style.display='block';
+  document.getElementById('customerPass').style.display='none';
+  document.getElementById('custSubTabs').style.display='none';
+  document.getElementById('custName').value='';
+  if(currentCustTab!=='pass') switchCustTab('pass');
+  const badge=document.getElementById('cartBadge');if(badge) badge.style.display='none';
+  // if user came here from admin (via PREV_VIEW) return them back; otherwise if logged-in admin exists, show admin view
+  if(PREV_VIEW){
+    const pv = PREV_VIEW; PREV_VIEW = null;
+    if(pv==='admin' || pv==='login'){
+      // show admin/login depending on session
+      if(isLoggedIn) { switchView('admin'); }
+      else { document.getElementById('loginView')?.classList.add('active'); showLoginMode('admin'); }
+    } else {
+      switchView(pv);
+    }
+  } else if(isLoggedIn){ switchView('admin'); }
+}
+
+function renderCustomerPass(){
+  if(!STATE.currentCustomer) return;
+  const c=STATE.currentCustomer;
+  const seated=c.status==='seated';
+  const pc=document.getElementById('passCard');
+  document.getElementById('passName').textContent=c.name;
+  document.getElementById('passParty').textContent=`Party of ${c.party}`;
+  document.getElementById('passCode').textContent=c.code;
+  if(seated){
+    pc.classList.add('ready-pulse');pc.style.background='linear-gradient(135deg,rgba(0,40,20,.9),rgba(0,80,40,.9))';
+    document.getElementById('passStatusBadge').innerHTML=`<div class="status-badge" style="background:rgba(0,255,128,.15);border:1px solid rgba(0,255,128,.4);color:#00ff80;font-size:13px;padding:8px 20px;"><div style="width:8px;height:8px;background:#00ff80;border-radius:50%;animation:countdown-tick .8s infinite;"></div>Your Table is Ready! 🎉</div>`;
+    document.getElementById('positionSection').innerHTML=`<div style="font-size:48px;margin:8px 0;animation:float 1.5s ease-in-out infinite;">🎊</div><div style="font-size:16px;font-weight:700;color:#00ff80;margin-bottom:4px;">Please proceed to ${c.tableName||'your table'}</div>`;
+    document.getElementById('passMetrics').style.display='none';
+  }else{
+    pc.classList.remove('ready-pulse');pc.style.background='';
+    const pos=STATE.queue.filter(q=>q.status==='waiting').findIndex(q=>q.id===c.id)+1;
+    document.getElementById('passStatusBadge').innerHTML=`<div class="status-badge" style="background:rgba(0,212,255,.1);border:1px solid rgba(0,212,255,.3);color:var(--neon);font-size:13px;padding:8px 20px;"><div style="width:8px;height:8px;background:var(--neon);border-radius:50%;animation:countdown-tick 1s infinite;"></div>Waiting</div>`;
+    document.getElementById('positionSection').innerHTML=`<div style="font-size:11px;color:rgba(255,255,255,0.3);text-transform:uppercase;letter-spacing:2px;margin-bottom:4px;font-family:'JetBrains Mono',monospace;">Position in Line</div><div class="position-number">${pos||'—'}</div>`;
+    document.getElementById('passWait').textContent=pos*20||'—';
+    const ms=Date.now()-c.joined_at;
+    document.getElementById('passTimeWaited').textContent=`${Math.floor(ms/60000)}:${String(Math.floor((ms%60000)/1000)).padStart(2,'0')}`;
+    document.getElementById('passMetrics').style.display='grid';
+  }
+}
+
+function renderCustomerView(){
+  if(STATE.currentCustomer){
+    document.getElementById('customerForm').style.display='none';
+    document.getElementById('customerPass').style.display='block';
+    document.getElementById('custSubTabs').style.display='flex';
+    renderCustomerPass();
+  }else{
+    document.getElementById('customerForm').style.display='block';
+    document.getElementById('customerPass').style.display='none';
+    document.getElementById('custSubTabs').style.display='none';
+  }
+}
+
+// ======================= STATION =======================
+function openStationMode(){document.getElementById('stationModal').classList.add('active');generateQR();}
+function closeStationMode(){document.getElementById('stationModal').classList.remove('active');}
+function generateQR(){
+  const g=document.getElementById('qrCode'),size=12,cells=[];
+  for(let r=0;r<size;r++) for(let c=0;c<size;c++){const corner=(r<3&&c<3)||(r<3&&c>=size-3)||(r>=size-3&&c<3);cells.push(corner?1:Math.random()>.5?1:0);}
+  g.style.cssText=`display:grid;grid-template-columns:repeat(${size},1fr);gap:2px;width:160px;height:160px;`;
+  g.innerHTML=cells.map(v=>`<div style="background:${v?'#000':'#fff'};border-radius:1px;"></div>`).join('');
+}
+
+// ======================= LEADERBOARD =======================
+function addScore(name,score){
+  const existing=STATE.leaderboard.findIndex(e=>e.name===name);
+  if(existing>-1){
+    // only update if this run beats their personal best
+    if(score>STATE.leaderboard[existing].score){
+      STATE.leaderboard[existing].score=score;
+      STATE.leaderboard[existing].time=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+      showToast('🏆 New personal best!','success');
+    }
+  } else {
+    STATE.leaderboard.push({name,score,time:new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})});
+  }
+  STATE.leaderboard.sort((a,b)=>b.score-a.score);
+  STATE.leaderboard=STATE.leaderboard.slice(0,5);
+  renderLeaderboard();
+  document.getElementById('hiScoreDisplay').textContent=(STATE.leaderboard[0]?.score||0).toLocaleString();
+}
+
+function renderLeaderboard(){
+  const el=document.getElementById('leaderboardList');
+  if(!STATE.leaderboard.length){el.innerHTML=`<div style="text-align:center;color:rgba(255,255,255,0.2);padding:20px 0;font-size:13px;">No scores yet — be first!</div>`;return;}
+  const medals=['🥇','🥈','🥉','4️⃣','5️⃣'];
+  const cols=['#ffd700','#c0c0c0','#cd7f32','rgba(255,255,255,0.5)','rgba(255,255,255,0.35)'];
+  el.innerHTML=STATE.leaderboard.map((e,i)=>{
+    const isYou=STATE.currentCustomer&&e.name===STATE.currentCustomer.name;
+    return `<div class="lb-row" style="${isYou?'background:rgba(0,212,255,0.08);border:1px solid rgba(0,212,255,0.2);':''}">
+      <div style="font-size:20px;width:26px;">${medals[i]}</div>
+      <div style="flex:1;min-width:0;">
+        <div style="font-size:14px;font-weight:600;color:${isYou?'var(--neon)':'white'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${e.name}${isYou?' ★':''}</div>
+        <div style="font-size:10px;color:rgba(255,255,255,0.3);">${e.time}</div>
+      </div>
+      <div style="font-family:'Orbitron',monospace;font-size:15px;font-weight:900;color:${cols[i]};white-space:nowrap;">${e.score.toLocaleString()}</div>
+    </div>`;
+  }).join('');
+}
+
+// ======================= TOAST =======================
+function showToast(msg,type='info'){
+  const colors={success:'#00ff80',warn:'#ffd700',info:'var(--neon)'};
+  const t=document.createElement('div');
+  t.style.cssText=`position:fixed;bottom:24px;right:24px;z-index:200;background:rgba(10,15,30,.95);border:1px solid ${colors[type]};color:${colors[type]};padding:14px 20px;border-radius:12px;font-size:13px;font-weight:600;backdrop-filter:blur(20px);transform:translateY(20px);opacity:0;transition:all .3s ease;`;
+  t.textContent=msg;document.body.appendChild(t);
+  requestAnimationFrame(()=>{t.style.transform='translateY(0)';t.style.opacity='1';});
+  setTimeout(()=>{t.style.transform='translateY(20px)';t.style.opacity='0';setTimeout(()=>t.remove(),300);},3000);
+}
+
+function renderAll(){renderTables();renderQueue();renderAdminOrders();if(currentView==='customer') renderCustomerView();}
+
+// ======================= MENU SYSTEM =======================
+const MENU_ITEMS = [
+  // BREAKFAST
+  {id:'m1',name:'Masala Dosa',emoji:'🫓',cat:'breakfast',price:180,desc:'Crispy rice crepe with spiced potato filling & chutneys',veg:true,spice:2},
+  {id:'m2',name:'Chole Bhature',emoji:'🫙',cat:'breakfast',price:220,desc:'Fluffy fried bread with spicy chickpea curry',veg:true,spice:3},
+  {id:'m3',name:'Aloo Paratha',emoji:'🫓',cat:'breakfast',price:160,desc:'Stuffed whole wheat flatbread with pickle & butter',veg:true,spice:1},
+  {id:'m4',name:'Idli Sambar',emoji:'🍚',cat:'breakfast',price:140,desc:'Steamed rice cakes with lentil vegetable soup',veg:true,spice:1},
+  {id:'m5',name:'Poha',emoji:'🍛',cat:'breakfast',price:120,desc:'Flattened rice with mustard, curry leaves & peanuts',veg:true,spice:1},
+  {id:'m6',name:'Puri Bhaji',emoji:'🧆',cat:'breakfast',price:170,desc:'Deep fried puffed bread with spiced potato curry',veg:true,spice:2},
+  // LUNCH
+  {id:'m7',name:'Butter Chicken',emoji:'🍗',cat:'lunch',price:380,desc:'Tender chicken in rich tomato cream sauce',veg:false,spice:2},
+  {id:'m8',name:'Dal Makhani',emoji:'🫘',cat:'lunch',price:280,desc:'Black lentils slow-cooked overnight in butter & cream',veg:true,spice:1},
+  {id:'m9',name:'Paneer Tikka Masala',emoji:'🧀',cat:'lunch',price:320,desc:'Grilled cottage cheese in smoky tikka gravy',veg:true,spice:2},
+  {id:'m10',name:'Biryani (Veg)',emoji:'🍲',cat:'lunch',price:290,desc:'Fragrant basmati with saffron, nuts & whole spices',veg:true,spice:2},
+  {id:'m11',name:'Mutton Biryani',emoji:'🍲',cat:'lunch',price:480,desc:'Slow-dum cooked mutton biryani, royal style',veg:false,spice:3},
+  {id:'m12',name:'Fish Curry',emoji:'🐟',cat:'lunch',price:420,desc:'Coastal Kerala style coconut fish curry',veg:false,spice:3},
+  // DINNER
+  {id:'m13',name:'Rogan Josh',emoji:'🍖',cat:'dinner',price:520,desc:'Kashmiri slow-braised lamb with aromatic spices',veg:false,spice:2},
+  {id:'m14',name:'Shahi Paneer',emoji:'🫕',cat:'dinner',price:340,desc:'Royal cottage cheese in cashew-saffron cream gravy',veg:true,spice:1},
+  {id:'m15',name:'Tandoori Chicken',emoji:'🍗',cat:'dinner',price:450,desc:'Whole leg marinated & roasted in tandoor oven',veg:false,spice:2},
+  {id:'m16',name:'Prawn Masala',emoji:'🦐',cat:'dinner',price:580,desc:'Jumbo prawns in fiery Goan spice paste',veg:false,spice:3},
+  {id:'m17',name:'Palak Paneer',emoji:'🥬',cat:'dinner',price:300,desc:'Cottage cheese in velvety spinach puree',veg:true,spice:1},
+  {id:'m18',name:'Garlic Naan',emoji:'🫓',cat:'dinner',price:80,desc:'Buttery garlic flatbread from the tandoor',veg:true,spice:0},
+  // COMBOS
+  {id:'m19',name:'Royal Thali',emoji:'🍽️',cat:'combos',price:650,desc:'Dal, sabzi, rice, 2 roti, raita, pickle & dessert',veg:true,spice:2},
+  {id:'m20',name:'Non-Veg Feast',emoji:'🥘',cat:'combos',price:850,desc:'Chicken, mutton, rice, naan, raita & gulab jamun',veg:false,spice:2},
+  {id:'m21',name:'Family Combo',emoji:'👨‍👩‍👧‍👦',cat:'combos',price:1200,desc:'Serves 4 — biryani, butter chicken, dal, naan & dessert',veg:false,spice:2},
+  {id:'m22',name:'South Platter',emoji:'🫙',cat:'combos',price:480,desc:'Dosa, idli, vada, 3 chutneys, sambar & filter coffee',veg:true,spice:1},
+  // JUICES & DRINKS
+  {id:'m23',name:'Mango Lassi',emoji:'🥭',cat:'juices',price:120,desc:'Thick blended mango yogurt drink, chilled',veg:true,spice:0},
+  {id:'m24',name:'Rose Sharbat',emoji:'🌹',cat:'juices',price:90,desc:'Chilled rose syrup with basil seeds & milk',veg:true,spice:0},
+  {id:'m25',name:'Masala Chaas',emoji:'🥛',cat:'juices',price:80,desc:'Spiced buttermilk with jeera & mint',veg:true,spice:1},
+  {id:'m26',name:'Fresh Lime Soda',emoji:'🍋',cat:'juices',price:70,desc:'Sweet or salted, with fresh lime & soda',veg:true,spice:0},
+  {id:'m27',name:'Thandai',emoji:'🥤',cat:'juices',price:140,desc:'Chilled saffron milk with dry fruits & spices',veg:true,spice:0},
+  {id:'m28',name:'Filter Coffee',emoji:'☕',cat:'juices',price:60,desc:'Strong South Indian drip coffee with hot milk',veg:true,spice:0},
+  // DESSERTS
+  {id:'m29',name:'Gulab Jamun',emoji:'🍩',cat:'desserts',price:110,desc:'Soft milk-solid dumplings soaked in rose syrup',veg:true,spice:0},
+  {id:'m30',name:'Ras Malai',emoji:'🫧',cat:'desserts',price:140,desc:'Spongy cheese discs in chilled saffron cream',veg:true,spice:0},
+  {id:'m31',name:'Kulfi Falooda',emoji:'🍦',cat:'desserts',price:160,desc:'Indian ice cream with vermicelli, basil seeds & rose',veg:true,spice:0},
+  {id:'m32',name:'Gajar Halwa',emoji:'🥕',cat:'desserts',price:130,desc:'Slow-cooked carrot dessert with ghee, nuts & cardamom',veg:true,spice:0},
+  {id:'m33',name:'Shahi Tukda',emoji:'🍞',cat:'desserts',price:150,desc:'Fried bread soaked in rabri cream with saffron',veg:true,spice:0},
+];
+
+const CART = { items:[], orderId:null, status:'empty' }; // status: empty | pending | confirmed
+let activeMenuCat = 'all';
+
+function filterMenu(cat){
+  activeMenuCat = cat;
+  document.querySelectorAll('.menu-cat-btn').forEach(b=>b.classList.remove('active'));
+  const btn = document.getElementById('cat-'+cat);
+  if(btn) btn.classList.add('active');
+  renderMenuGrid();
+}
+
+function renderMenuGrid(){
+  const grid = document.getElementById('menuGrid');
+  const items = activeMenuCat==='all' ? MENU_ITEMS : MENU_ITEMS.filter(i=>i.cat===activeMenuCat);
+  const orderedOrPending = CART.status==='pending'||CART.status==='confirmed';
+
+  grid.innerHTML = items.map((item,idx)=>{
+    const inCart = CART.items.find(c=>c.id===item.id);
+    const spiceHtml = item.spice===0 ? '<span style="font-size:10px;color:rgba(255,255,255,0.3);">No Spice</span>'
+      : Array.from({length:3},(_,i)=>`<span style="font-size:12px;opacity:${i<item.spice?1:.2}">🌶️</span>`).join('');
+    return `<div class="menu-card" style="animation-delay:${idx*.04}s" onclick="toggleCartItem('${item.id}')">
+      <div class="steam"><span></span><span></span><span></span></div>
+      <span class="emoji-3d">${item.emoji}</span>
+      <div style="padding:0 14px 16px;">
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
+          <span class="veg-dot ${item.veg?'veg':'nonveg'}"></span>
+          <div style="font-weight:700;font-size:14px;color:#f5e6c8;flex:1;line-height:1.2;">${item.name}</div>
+        </div>
+        <div style="font-size:11px;color:rgba(255,255,255,0.4);margin-bottom:8px;line-height:1.4;">${item.desc}</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <div>
+            <div class="gold-price" style="font-size:15px;">₹${item.price}</div>
+            <div style="display:flex;gap:2px;margin-top:2px;">${spiceHtml}</div>
+
+          
+          </div>
+          ${orderedOrPending
+            ? `<div style="font-size:11px;color:rgba(255,255,255,0.3);padding:6px 10px;">${inCart?'✓ Added':'–'}</div>`
+            : `<button class="add-btn ${inCart?'added':''}" style="padding:8px 14px;font-size:13px;" onclick="event.stopPropagation();toggleCartItem('${item.id}')">
+                ${inCart?'✓ Added':'+ Add'}
+              </button>`
+          }
+        </div>
+      </div>
+      ${inCart?`<div style="position:absolute;top:10px;right:10px;background:#ff6b00;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:white;">×${inCart.qty}</div>`:''}
+    </div>`;
+  }).join('');
+}
+
+function toggleCartItem(itemId){
+  if(CART.status==='pending'||CART.status==='confirmed') return;
+  const item = MENU_ITEMS.find(i=>i.id===itemId);
+  if(!item) return;
+  const idx = CART.items.findIndex(c=>c.id===itemId);
+  if(idx>-1){
+    CART.items[idx].qty++;
+  } else {
+    CART.items.push({...item, qty:1});
+  }
+  renderCart();
+  renderMenuGrid();
+}
+
+function removeCartItem(itemId){
+  if(CART.status!=='empty') return;
+  const idx = CART.items.findIndex(c=>c.id===itemId);
+  if(idx>-1){
+    CART.items[idx].qty--;
+    if(CART.items[idx].qty<=0) CART.items.splice(idx,1);
+  }
+  renderCart();
+  renderMenuGrid();
+}
+
+function renderCart(){
+  const list = document.getElementById('cartItemsList');
+  const empty = document.getElementById('emptyCartMsg');
+  const totalEl = document.getElementById('cartTotal');
+  const badge = document.getElementById('cartBadge');
+  const placeBtn = document.getElementById('placeOrderBtn');
+
+  const total = CART.items.reduce((s,i)=>s+i.price*i.qty,0);
+  const count = CART.items.reduce((s,i)=>s+i.qty,0);
+  totalEl.textContent = '₹'+total.toLocaleString('en-IN');
+
+  // Badge on tab
+  if(count>0){ badge.textContent=count; badge.style.display='flex'; }
+  else badge.style.display='none';
+
+  if(!CART.items.length){
+    list.innerHTML='<div style="text-align:center;color:rgba(255,255,255,0.2);padding:24px 0;font-size:13px;" id="emptyCartMsg"><div style="font-size:32px;margin-bottom:8px;">🛒</div>Add items from the menu</div>';
+    placeBtn.disabled=true; placeBtn.style.opacity='.5';
+    return;
+  }
+  placeBtn.disabled = CART.status!=='empty';
+  placeBtn.style.opacity = CART.status==='empty' ? '1' : '.5';
+
+  // show edit/cancel when order is pending
+  const editBtn = document.getElementById('editOrderBtn');
+  const cancelBtn = document.getElementById('cancelOrderBtn');
+  if(editBtn) editBtn.style.display = CART.status==='pending' ? 'block' : 'none';
+  if(cancelBtn) cancelBtn.style.display = CART.status==='pending' ? 'block' : 'none';
+
+  list.innerHTML = CART.items.map(item=>`
+    <div class="cart-item">
+      <span style="font-size:20px;">${item.emoji}</span>
+      <div style="flex:1;min-width:0;">
+        <div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${item.name}</div>
+        <div style="font-size:11px;color:rgba(255,255,255,0.4);">₹${item.price} × ${item.qty} = <span style="color:#ffaa00;">₹${item.price*item.qty}</span></div>
+      </div>
+      ${CART.status==='empty'?`<button onclick="removeCartItem('${item.id}')" style="background:none;border:none;color:rgba(255,100,100,0.5);cursor:pointer;font-size:16px;padding:4px;" onmouseover="this.style.color='#ff6b6b'" onmouseout="this.style.color='rgba(255,100,100,0.5)'">−</button>`:''}
+    </div>`).join('');
+}
+
+function placeOrder(){
+  if(!STATE.currentCustomer){ showToast('Join the waitlist first!','warn'); return; }
+  if(!CART.items.length){ showToast('Add items to your order first','warn'); return; }
+  if(CART.status!=='empty') return;
+
+  CART.status = 'pending';
+  CART.orderId = 'ORD-' + Math.floor(1000+Math.random()*9000);
+  CART.customerName = STATE.currentCustomer.name;
+  CART.customerId = STATE.currentCustomer.id;
+  CART.total = CART.items.reduce((s,i)=>s+i.price*i.qty,0);
+  CART.placedAt = Date.now();
+
+  // Push to global orders
+  STATE.pendingOrders = STATE.pendingOrders||[];
+  STATE.pendingOrders.push({
+    id:CART.orderId, customerName:CART.customerName, customerId:CART.customerId,
+    items:[...CART.items], total:CART.total, status:'pending', placedAt:CART.placedAt, tableName:null
+  });
+
+  renderCart();
+  updateOrderStatusBanner();
+  renderAdminOrders();
+  showToast(`🍛 Order ${CART.orderId} placed — awaiting your table!`,'success');
+}
+
+// Allow customer to edit a pending order: move order items back into CART for modification
+function editOrder(){
+  if(CART.status!=='pending') return showToast('No pending order to edit','warn');
+  const order = (STATE.pendingOrders||[]).find(o=>o.id===CART.orderId && o.status==='pending');
+  if(!order) return showToast('Order not found','error');
+  // remove order from global pending list so admin doesn't see stale one
+  STATE.pendingOrders = (STATE.pendingOrders||[]).filter(o=>o.id!==order.id);
+  // restore CART items for editing
+  CART.items = order.items.map(i=>({...i}));
+  CART.status = 'empty';
+  CART.orderId = null;
+  CART.total = CART.items.reduce((s,i)=>s+i.price*i.qty,0);
+  CART.placedAt = null;
+  renderCart(); renderMenuGrid(); updateOrderStatusBanner(); renderAdminOrders();
+  showToast('Order restored to cart for editing','info');
+}
+
+// Cancel pending order entirely
+function cancelOrder(){
+  if(CART.status!=='pending') return showToast('No pending order to cancel','warn');
+  const order = (STATE.pendingOrders||[]).find(o=>o.id===CART.orderId && o.status==='pending');
+  if(!order) return showToast('Order not found','error');
+  // remove from global list
+  STATE.pendingOrders = (STATE.pendingOrders||[]).filter(o=>o.id!==order.id);
+  // clear CART
+  CART.items = [];
+  CART.status = 'empty'; CART.orderId = null; CART.total = 0; CART.placedAt = null;
+  renderCart(); renderMenuGrid(); updateOrderStatusBanner(); renderAdminOrders();
+  showToast('Order cancelled','info');
+}
+
+function updateOrderStatusBanner(){
+  const banner = document.getElementById('orderStatusBanner');
+  if(!banner) return;
+  if(CART.status==='empty'){ banner.style.display='none'; return; }
+  banner.style.display='block';
+  if(CART.status==='pending'){
+    banner.style.background='linear-gradient(135deg,rgba(255,140,0,0.15),rgba(255,80,0,0.1))';
+    banner.style.border='1px solid rgba(255,140,0,0.3)';
+    banner.style.color='#ffaa00';
+    banner.innerHTML=`⏳ <strong>${CART.orderId}</strong> is PENDING — will fire to kitchen when you're seated`;
+  } else if(CART.status==='confirmed'){
+    banner.style.background='linear-gradient(135deg,rgba(0,200,80,0.15),rgba(0,150,60,0.1))';
+    banner.style.border='1px solid rgba(0,200,80,0.4)';
+    banner.style.color='#00ff80';
+    banner.innerHTML=`🔥 <strong>${CART.orderId}</strong> is CONFIRMED — kitchen is cooking your food!`;
+  }
+}
+
+function activateOrder(customerId){
+  if(!STATE.pendingOrders) return;
+  const order = STATE.pendingOrders.find(o=>o.customerId===customerId&&o.status==='pending');
+  if(!order) return;
+  order.status='confirmed';
+  // If this is the current customer's order, update CART status too
+  if(STATE.currentCustomer&&STATE.currentCustomer.id===customerId){
+    CART.status='confirmed';
+    updateOrderStatusBanner();
+  }
+  renderAdminOrders();
+  showToast(`🔥 Order ${order.id} sent to kitchen!`,'success');
+}
+
+function renderAdminOrders(){
+  const list = document.getElementById('adminOrdersList');
+  if(!list) return;
+  const orders = STATE.pendingOrders||[];
+  document.getElementById('adminOrderBadge').textContent = orders.length + ' order' + (orders.length!==1?'s':'');
+  if(!orders.length){
+    list.innerHTML='<div style="text-align:center;color:rgba(255,255,255,0.2);padding:16px 0;font-size:13px;">No orders yet</div>';
+    return;
+  }
+  list.innerHTML = orders.map(o=>`
+    <div class="${o.status==='confirmed'?'active-order-row':'pending-order-row'}">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+        <div style="font-size:12px;font-weight:700;font-family:'JetBrains Mono',monospace;color:${o.status==='confirmed'?'#00ff80':'#ffaa00'};">${o.id}</div>
+        <div style="font-size:10px;padding:2px 8px;border-radius:20px;font-weight:700;background:${o.status==='confirmed'?'rgba(0,200,80,0.2)':'rgba(255,140,0,0.2)'};color:${o.status==='confirmed'?'#00ff80':'#ffaa00'};">${o.status==='confirmed'?'🔥 COOKING':'⏳ PENDING'}</div>
+      </div>
+      <div style="font-size:13px;font-weight:600;margin-bottom:4px;">${o.customerName}</div>
+      <div style="font-size:11px;color:rgba(255,255,255,0.4);margin-bottom:6px;">${o.items.map(i=>i.emoji+' '+i.name+(i.qty>1?' ×'+i.qty:'')).join(', ')}</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <div class="gold-price" style="font-size:13px;">₹${o.total.toLocaleString('en-IN')}</div>
+        ${o.status==='confirmed'?`<div style="font-size:11px;color:rgba(255,255,255,0.3);">Table: ${o.tableName||'—'}</div>`:'<div style="font-size:11px;color:rgba(255,140,0,0.6);">Waiting for table</div>'}
+      </div>
+    </div>`).join('');
+}
+
+// ======================= GAME ENGINE =======================
+const G={
+  canvas:null,ctx:null,running:false,af:null,playerName:'Guest',
+  px:80,py:0,pvx:0,pvy:0,jumps:0,maxJumps:2,groundY:190,
+  crouching:false,
+  lives:3,score:0,level:1,ammo:5,invincible:0,
+  obstacles:[],drones:[],bullets:[],particles:[],powerups:[],
+  stars:[],buildings:[],floats:[],
+  speed:3.5,spawnT:0,droneT:0,frame:0,
+  W:640,H:240,
+  // key state — true while held
+  keys:{left:false,right:false,up:false,down:false,shoot:false}
+};
+
+// ---- on-screen button helpers ----
+function btnDown(k){ G.keys[k]=true; if(k==='up') doJump(); if(k==='shoot') doShoot(); }
+function btnUp(k){ G.keys[k]=false; }
+
+function initGame(){
+  G.canvas=document.getElementById('gameCanvas');
+  G.ctx=G.canvas.getContext('2d');
+  G.groundY=G.H-50;
+  G.stars=Array.from({length:60},()=>({x:Math.random()*G.W,y:Math.random()*G.H*.7,r:Math.random()*1.5,t:Math.random()*Math.PI*2}));
+  G.buildings=[];
+  for(let x=0;x<G.W*2;x+=40+Math.random()*60){
+    G.buildings.push({x,w:25+Math.random()*30,h:30+Math.random()*80,spd:.4+Math.random()*.4,hue:200+Math.random()*60});
+  }
+
+  // ---- Keyboard: track held keys, fire actions on fresh press ----
+  const held={};
+  document.addEventListener('keydown', e=>{
+    if(held[e.code]) return; // already held — skip repeat
+    held[e.code]=true;
+
+    if(e.code==='ArrowLeft'  || e.code==='KeyA') G.keys.left=true;
+    if(e.code==='ArrowRight' || e.code==='KeyD') G.keys.right=true;
+    if(e.code==='ArrowDown'  || e.code==='KeyS') { G.keys.down=true; G.crouching=true; }
+    if(e.code==='ArrowUp'    || e.code==='KeyW' || e.code==='Space') { G.keys.up=true; doJump(); }
+    if(e.code==='KeyF' || e.code==='KeyX' || e.code==='ControlLeft' || e.code==='ControlRight') doShoot();
+
+    if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
+  });
+  document.addEventListener('keyup', e=>{
+    delete held[e.code];
+    if(e.code==='ArrowLeft'  || e.code==='KeyA') G.keys.left=false;
+    if(e.code==='ArrowRight' || e.code==='KeyD') G.keys.right=false;
+    if(e.code==='ArrowDown'  || e.code==='KeyS') { G.keys.down=false; G.crouching=false; }
+    if(e.code==='ArrowUp'    || e.code==='KeyW' || e.code==='Space') G.keys.up=false;
+  });
+
+  // Touch on canvas = jump
+  G.canvas.addEventListener('touchstart',e=>{e.preventDefault();doJump();});
+}
+
+function doJump(){
+  if(!G.running) return;
+  if(G.crouching){ G.crouching=false; return; } // stand up first
+  if(G.jumps<G.maxJumps){
+    G.pvy=-13; G.jumps++;
+    for(let i=0;i<8;i++) G.particles.push({x:G.px,y:G.py+28,vx:(Math.random()-.5)*4,vy:1+Math.random()*2,life:20,color:'rgba(0,212,255,0.8)'});
+  }
+}
+function doShoot(){
+  if(!G.running) return;
+  if(G.ammo<=0){ showToast('Out of ammo — grab green power-ups!','warn'); return; }
+  G.ammo--;
+  const bulletY = G.crouching ? G.py-8 : G.py-16;
+  G.bullets.push({x:G.px+18,y:bulletY});
+  for(let i=0;i<5;i++) G.particles.push({x:G.px+18,y:bulletY,vx:3+Math.random()*4,vy:(Math.random()-.5)*2,life:12,color:'rgba(0,255,128,0.9)'});
+  updateHUD();
+}
+
+// legacy aliases kept for HTML onclick
+function jump(){ doJump(); }
+function shoot(){ doShoot(); }
+
+function startGame(){
+  G.running=true;
+  G.px=80;G.py=G.groundY-30;G.pvx=0;G.pvy=0;G.jumps=0;G.crouching=false;
+  G.lives=3;G.score=0;G.level=1;G.ammo=5;G.invincible=0;
+  G.obstacles=[];G.drones=[];G.bullets=[];G.particles=[];G.powerups=[];G.floats=[];
+  G.speed=3.5;G.spawnT=0;G.droneT=0;G.frame=0;
+  G.keys={left:false,right:false,up:false,down:false,shoot:false};
+  document.getElementById('gameOverlay').style.display='none';
+  if(G.af) cancelAnimationFrame(G.af);
+  (function loop(){G.af=requestAnimationFrame(loop);if(!G.running) return;gameUpdate();gameDraw();})();
+}
+
+function gameUpdate(){
+  G.frame++;G.score++;
+  G.speed=3.5+Math.floor(G.score/200)*.45;
+  G.level=Math.floor(G.score/200)+1;
+  if(G.invincible>0) G.invincible--;
+
+  // ---- Horizontal movement (left/right) ----
+  const moveSpeed=3.5;
+  if(G.keys.left)  G.pvx = -moveSpeed;
+  else if(G.keys.right) G.pvx = moveSpeed;
+  else G.pvx *= 0.7; // friction
+
+  G.px += G.pvx;
+  // Clamp to screen bounds
+  G.px = Math.max(20, Math.min(G.W-20, G.px));
+
+  // ---- Crouch (down key) ----
+  G.crouching = G.keys.down;
+
+  // ---- Gravity ----
+  G.pvy+=0.72;G.py+=G.pvy;
+  // Ground collision - crouch makes hitbox shorter
+  const playerH = G.crouching ? 14 : 30;
+  const groundLimit = G.groundY - playerH;
+  if(G.py>=groundLimit){G.py=groundLimit;G.pvy=0;G.jumps=0;}
+  // Spawn obstacles
+  G.spawnT++;
+  if(G.spawnT>Math.max(52,100-G.level*6)){
+    G.spawnT=0;
+    const r=Math.random();
+    if(r<.45) G.obstacles.push({x:G.W+10,y:G.groundY-(22+Math.random()*28),w:16,h:22+Math.random()*28,color:`hsl(${180+Math.random()*40},100%,55%)`});
+    else if(r<.75) G.obstacles.push({x:G.W+10,y:G.groundY-65,w:12,h:65,color:'#ff4455'});
+    else G.obstacles.push({x:G.W+10,y:G.groundY-18,w:55,h:15,color:'#ff7700'});
+  }
+  // Spawn drones
+  G.droneT++;
+  if(G.droneT>Math.max(100,200-G.level*12)){
+    G.droneT=0;
+    G.drones.push({x:G.W+20,y:35+Math.random()*90,vy:(Math.random()-.5)*1.5,bob:Math.random()*Math.PI*2});
+  }
+  // Power-ups
+  if(G.frame%280===0) G.powerups.push({x:G.W+10,y:G.groundY-90-Math.random()*50});
+  // Move obstacles — use crouching hitbox
+  G.obstacles=G.obstacles.filter(o=>{
+    o.x-=G.speed;
+    const ph = G.crouching ? 14 : 26;
+    const pyTop = G.crouching ? G.py-4 : G.py-ph;
+    if(!o.hit&&G.invincible===0&&overlap(G.px-12,pyTop,24,ph,o.x,o.y,o.w,o.h)){o.hit=true;takeDamage();}
+    return o.x>-100;
+  });
+  // Move drones
+  G.drones=G.drones.filter(d=>{
+    d.x-=G.speed*.8;d.y+=d.vy+Math.sin(G.frame*.05+d.bob)*.5;
+    const ph = G.crouching ? 14 : 26;
+    const pyTop = G.crouching ? G.py-4 : G.py-ph;
+    if(!d.hit&&G.invincible===0&&overlap(G.px-12,pyTop,24,ph,d.x-15,d.y-9,30,18)){d.hit=true;takeDamage();burst(d.x,d.y,'#ff44aa');}
+    return d.x>-50&&!d.hit;
+  });
+  // Move bullets
+  G.bullets=G.bullets.filter(b=>{
+    b.x+=11;
+    for(let i=G.drones.length-1;i>=0;i--){
+      const d=G.drones[i];
+      if(overlap(b.x-4,b.y-4,8,8,d.x-15,d.y-9,30,18)){
+        burst(d.x,d.y,'#00ffff');G.drones.splice(i,1);G.score+=50;
+        G.floats.push({x:d.x,y:d.y,text:'+50',life:55});return false;
+      }
+    }
+    return b.x<G.W+10;
+  });
+  // Power-ups
+  G.powerups=G.powerups.filter(p=>{
+    p.x-=G.speed;
+    if(overlap(G.px-12,G.py-26,24,26,p.x-12,p.y-12,24,24)){
+      G.ammo=Math.min(10,G.ammo+3);G.floats.push({x:p.x,y:p.y,text:'AMMO+3',life:55});return false;
+    }
+    return p.x>-30;
+  });
+  // Particles
+  G.particles=G.particles.filter(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.1;p.life--;return p.life>0;});
+  G.floats=G.floats.filter(f=>{f.y-=.5;f.life--;return f.life>0;});
+  G.stars.forEach(s=>s.t+=.02);
+  G.buildings.forEach(b=>{b.x-=b.spd;if(b.x<-b.w-10) b.x=G.W+Math.random()*200;});
+  updateHUD();
+}
+
+function takeDamage(){
+  G.lives--;G.invincible=90;burst(G.px,G.py,'#ff4444');
+  if(G.lives<=0) gameOver();
+}
+
+function burst(x,y,color){for(let i=0;i<12;i++) G.particles.push({x,y,vx:(Math.random()-.5)*6,vy:(Math.random()-.5)*6,life:35+Math.random()*20,color});}
+function overlap(ax,ay,aw,ah,bx,by,bw,bh){return ax<bx+bw&&ax+aw>bx&&ay<by+bh&&ay+ah>by;}
+
+function updateHUD(){
+  document.getElementById('liveScore').textContent=G.score.toLocaleString();
+  document.getElementById('liveLevel').textContent=G.level;
+  document.getElementById('liveLives').textContent='❤️'.repeat(Math.max(0,G.lives));
+  document.getElementById('liveAmmo').textContent=G.ammo;
+}
+
+function gameOver(){
+  G.running=false;cancelAnimationFrame(G.af);
+  // check if this is a new personal best BEFORE adding
+  const prev=STATE.leaderboard.find(e=>e.name===G.playerName);
+  const isNewBest=!prev||G.score>prev.score;
+  addScore(G.playerName,G.score);
+  const ov=document.getElementById('gameOverlay');
+  ov.style.display='flex';
+  document.getElementById('overlayTitle').textContent='GAME OVER';
+  document.getElementById('overlaySubtitle').textContent=isNewBest
+    ? `🏆 New personal best, ${G.playerName}!`
+    : `Score: ${G.score.toLocaleString()} · Best: ${prev.score.toLocaleString()}`;
+  document.getElementById('overlayScore').style.display='block';
+  document.getElementById('overlayScoreVal').textContent=G.score.toLocaleString();
+  document.getElementById('startBtn').textContent='↺ PLAY AGAIN';
+}
+
+function gameDraw(){
+  const c=G.ctx,W=G.W,H=G.H;
+  // Sky
+  const sky=c.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#040916');sky.addColorStop(.7,'#091435');sky.addColorStop(1,'#04100f');
+  c.fillStyle=sky;c.fillRect(0,0,W,H);
+  // Stars
+  G.stars.forEach(s=>{c.globalAlpha=.35+.3*Math.sin(s.t);c.fillStyle='#fff';c.beginPath();c.arc(s.x,s.y,s.r,0,Math.PI*2);c.fill();});
+  c.globalAlpha=1;
+  // Buildings
+  G.buildings.forEach(b=>{
+    c.fillStyle=`hsl(${b.hue},70%,10%)`;c.fillRect(b.x,G.groundY-b.h,b.w,b.h);
+    for(let wy=G.groundY-b.h+5;wy<G.groundY-5;wy+=11){
+      for(let wx=b.x+3;wx<b.x+b.w-3;wx+=9){
+        if((G.frame+wy*7+wx*3)%13<7){c.fillStyle=`hsla(${b.hue},90%,70%,${.1+Math.sin(G.frame*.01+wy)*.08})`;c.fillRect(wx,wy,5,6);}
+      }
+    }
+  });
+  // Ground
+  c.strokeStyle='rgba(0,212,255,0.5)';c.lineWidth=2;c.shadowBlur=10;c.shadowColor='#00d4ff';
+  c.beginPath();c.moveTo(0,G.groundY);c.lineTo(W,G.groundY);c.stroke();c.shadowBlur=0;
+  const gf=c.createLinearGradient(0,G.groundY,0,H);gf.addColorStop(0,'rgba(0,30,50,.8)');gf.addColorStop(1,'rgba(0,0,0,0)');
+  c.fillStyle=gf;c.fillRect(0,G.groundY,W,H-G.groundY);
+  // Grid
+  c.strokeStyle='rgba(0,212,255,0.06)';c.lineWidth=1;
+  for(let x=0;x<W;x+=40){const lx=((x-G.frame*G.speed%40)+W)%W;c.beginPath();c.moveTo(lx,G.groundY);c.lineTo(lx,H);c.stroke();}
+  // Particles
+  G.particles.forEach(p=>{c.globalAlpha=Math.max(0,p.life/50);c.fillStyle=p.color;c.beginPath();c.arc(p.x,p.y,2,0,Math.PI*2);c.fill();});c.globalAlpha=1;
+  // Power-ups
+  G.powerups.forEach(p=>{
+    c.save();c.translate(p.x,p.y);
+    const grd=c.createRadialGradient(0,0,2,0,0,14);grd.addColorStop(0,'rgba(0,255,128,.9)');grd.addColorStop(1,'rgba(0,255,128,0)');
+    c.fillStyle=grd;c.beginPath();c.arc(0,0,14,0,Math.PI*2);c.fill();
+    c.fillStyle='#00ff80';c.font='bold 10px monospace';c.textAlign='center';c.fillText('A+',0,4);
+    c.restore();
+  });
+  // Obstacles
+  G.obstacles.forEach(o=>{
+    c.shadowBlur=8;c.shadowColor=o.color;c.fillStyle=o.color;c.fillRect(o.x,o.y,o.w,o.h);
+    c.strokeStyle='rgba(255,255,255,0.25)';c.lineWidth=1;c.strokeRect(o.x,o.y,o.w,o.h);c.shadowBlur=0;
+  });
+  // Drones
+  G.drones.forEach(d=>{
+    c.save();c.translate(d.x,d.y);
+    c.shadowBlur=14;c.shadowColor='#ff00bb';
+    c.fillStyle='#aa0077';c.fillRect(-11,-7,22,14);
+    c.fillStyle='#ff00cc';c.fillRect(-20,-2,9,5);c.fillRect(11,-2,9,5);
+    c.fillStyle='#ff3333';c.beginPath();c.arc(0,0,4,0,Math.PI*2);c.fill();
+    c.fillStyle='white';c.beginPath();c.arc(1,-1,1.5,0,Math.PI*2);c.fill();
+    c.shadowBlur=0;c.restore();
+  });
+  // Bullets
+  G.bullets.forEach(b=>{c.shadowBlur=8;c.shadowColor='#00ff80';c.fillStyle='#00ff80';c.fillRect(b.x-4,b.y-2,14,4);c.shadowBlur=0;});
+  // Player
+  if(!(G.invincible>0&&Math.floor(G.invincible/5)%2===0)){
+    const px=G.px,py=G.py;
+    const crouching=G.crouching;
+    c.save();c.translate(px,py);
+    // Shadow
+    c.fillStyle='rgba(0,212,255,0.18)';c.beginPath();c.ellipse(0,crouching?8:30,12,4,0,0,Math.PI*2);c.fill();
+    c.shadowBlur=18;c.shadowColor='#00d4ff';
+    if(crouching){
+      // Crouching pose — squished body, no head visible above
+      c.fillStyle='#006699';c.fillRect(-10,-8,20,18); // body
+      c.fillStyle='rgba(0,212,255,0.5)';c.fillRect(-6,-5,12,4); // suit stripe
+      c.fillStyle='#0099cc';c.fillRect(-8,-16,14,10); // head low
+      c.fillStyle='rgba(0,255,255,0.75)';c.fillRect(-4,-14,8,7); // visor
+    } else {
+      // Standing pose
+      c.fillStyle='#006699';c.fillRect(-9,-24,18,24); // body
+      c.fillStyle='rgba(0,212,255,0.5)';c.fillRect(-5,-20,10,4);
+      c.fillStyle='#0099cc';c.fillRect(-7,-36,14,13); // head
+      c.fillStyle='rgba(0,255,255,0.75)';c.fillRect(-4,-33,8,8); // visor
+      const ls=Math.sin(G.frame*.3)*4;
+      c.fillStyle='#004466';c.fillRect(-7,0,6,9+ls);c.fillRect(1,0,6,9-ls); // legs
+    }
+    c.shadowBlur=0;c.restore();
+    // Jet trail when jumping
+    if(G.jumps>0&&G.pvy<0) for(let i=0;i<2;i++) G.particles.push({x:px,y:py+(crouching?8:26)+Math.random()*4,vx:(Math.random()-.5)*2,vy:1.5+Math.random()*2,life:10,color:'rgba(0,212,255,0.5)'});
+  }
+  // Floating texts
+  G.floats.forEach(f=>{c.globalAlpha=f.life/55;c.fillStyle='#ffd700';c.font='bold 13px Orbitron,monospace';c.textAlign='center';c.fillText(f.text,f.x,f.y);});c.globalAlpha=1;
+  // HUD on canvas
+  c.fillStyle='rgba(0,212,255,0.6)';c.font='bold 12px monospace';c.textAlign='left';c.fillText(G.score.toLocaleString(),10,20);
+  c.fillStyle='rgba(255,215,0,0.6)';c.textAlign='right';c.fillText('LV'+G.level,W-10,20);
+}
+
+// ======================= INIT =======================
+async function init(){
+  createParticles();initPartySizeGrid();initGame();
+  initSupabase();
+  STATE.pendingOrders=[];
+  // load persisted users and auto-login if session present (skip when Supabase enabled)
+  if(!supabaseEnabled){ loadUsers(); // ensure default built-in admin exists with a unique code
+    await ensureDefaultAdmin(); }
+  // respect ?view=customer or ?view=admin URL params for direct links
+  try{
+    const params = new URLSearchParams(window.location.search);
+    const v = params.get('view');
+    if(v==='customer'){
+      if(!supabaseEnabled) ensureAllUsersHaveCodes(); updateAdminBadge(); document.getElementById('loginView')?.classList.remove('active'); switchView('customer');
+      renderAll(); setInterval(renderAll,1000); return;
+    }
+    if(v==='admin'){
+      // if already logged in, open admin; otherwise leave on login page
+      const logged = localStorage.getItem('tableflow_logged_in');
+      if(logged){ const u = (window.__TF_USERS||[]).find(x=>x.username===logged); if(u){ isLoggedIn=true; document.getElementById('topNav').style.display='block'; document.getElementById('loginView')?.classList.remove('active'); switchView('admin'); }
+      }
+    }
+  }catch(e){/* ignore */}
+  const logged = localStorage.getItem('tableflow_logged_in');
+  if(logged){
+      // ensure the user still exists
+      const u = (window.__TF_USERS||[]).find(x=>x.username===logged);
+      if(u){ isLoggedIn=true; document.getElementById('topNav').style.display='block'; document.getElementById('loginView').classList.remove('active'); switchView('admin'); }
+  }
+    // ensure all users have codes and persist them before showing badges (skip when Supabase enabled)
+    if(!supabaseEnabled) ensureAllUsersHaveCodes();
+    updateAdminBadge();
+  // bind add-guest button reliably to modal
+  const btn = document.getElementById('btnAddGuest'); if(btn) btn.addEventListener('click', openAddGuestModal);
+  // debug-check: ensure Add Guest modal exists
+  if(!document.getElementById('addGuestModal')){
+    console.error('init: addGuestModal NOT found');
+  } else {
+    console.log('init: addGuestModal present');
+  }
+  renderAll();
+  setInterval(renderAll,1000);
+}
+
+function updateAdminBadge(){
+  const badge = document.getElementById('adminCodeBadge'); if(!badge) return;
+  // Only show admin ID when admin view is active
+  if(currentView!=='admin'){
+    // hide all admin ID UI
+    const banner = document.getElementById('adminBanner'); if(banner) banner.style.display='none';
+    const disp = document.getElementById('adminIdDisplay'); if(disp) disp.style.display='none';
+    badge.style.display='none';
+    return;
+  }
+  // If using Supabase, prefer stored admin code in localStorage
+  if(supabaseEnabled){
+    const code = localStorage.getItem('tableflow_admin_code');
+    if(!code){ badge.style.display='none'; const disp = document.getElementById('adminIdDisplay'); if(disp) disp.style.display='none'; const banner = document.getElementById('adminBanner'); if(banner) banner.style.display='none'; return; }
+    const disp = document.getElementById('adminIdDisplay'); const text = document.getElementById('adminIdText'); if(disp && text){ text.textContent = code; disp.style.display = 'block'; }
+    const topCode = document.getElementById('topNavAdminCode'); if(topCode){ topCode.textContent = code; badge.style.display='inline-block'; topCode.parentElement.style.display='inline-block'; }
+    else { badge.innerHTML = `Admin ID: <span id="topNavAdminCode">${code}</span>`; badge.style.display='inline-block'; }
+    const banner = document.getElementById('adminBanner'); const bannerText = document.getElementById('adminBannerText'); if(banner && bannerText){ bannerText.textContent = `Admin ID: ${code}`; banner.style.display = 'flex'; }
+    return;
+  }
+  const logged = localStorage.getItem('tableflow_logged_in'); if(!logged){ badge.style.display='none'; return; }
+  loadUsers(); const u = (window.__TF_USERS||[]).find(x=>x.username===logged);
+  if(u && u.code){
+    // update admin header display
+    const disp = document.getElementById('adminIdDisplay'); const text = document.getElementById('adminIdText');
+    if(disp && text){ text.textContent = u.code; disp.style.display = 'block'; }
+    // update top-nav badge without overwriting child nodes
+    const topCode = document.getElementById('topNavAdminCode');
+    if(topCode){ topCode.textContent = u.code; badge.style.display='inline-block'; topCode.parentElement.style.display='inline-block'; }
+    else {
+      // insert span if missing
+      badge.innerHTML = `Admin ID: <span id="topNavAdminCode">${u.code}</span>`;
+      badge.style.display='inline-block';
+    }
+    // show admin banner at top
+    const banner = document.getElementById('adminBanner'); const bannerText = document.getElementById('adminBannerText');
+    if(banner && bannerText){ bannerText.textContent = `Admin ID: ${u.code}`; banner.style.display = 'flex'; }
+    
+  } else {
+    badge.style.display='none'; const disp = document.getElementById('adminIdDisplay'); if(disp) disp.style.display='none';
+  }
+}
+
+function copyAdminId(){
+  const logged = localStorage.getItem('tableflow_logged_in'); if(!logged) return showToast('Not logged in','warn');
+  loadUsers(); const u = (window.__TF_USERS||[]).find(x=>x.username===logged); if(!u||!u.code) return showToast('Admin ID not available','warn');
+  try{ navigator.clipboard.writeText(u.code); showToast('Admin ID copied','success'); }
+  catch(e){
+    // fallback
+    const ta = document.createElement('textarea'); ta.value = u.code; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); showToast('Admin ID copied','success');
+  }
+  // also update top-nav badge selection highlight
+  const badge = document.getElementById('adminCodeBadge'); if(badge) badge.style.boxShadow='0 0 20px rgba(0,212,255,0.12)'; setTimeout(()=>{ if(badge) badge.style.boxShadow=''; },800);
+}
+
+document.getElementById('stationModal').addEventListener('click',function(e){if(e.target===this)closeStationMode();});
+document.getElementById('assignModal').addEventListener('click',function(e){if(e.target===this)closeAssignModal();});
+
+init();
+</script>
+</body>
+</html>
